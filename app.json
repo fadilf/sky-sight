@@ -1,7 +1,7 @@
 {
   "expo": {
-    "name": "sky-sight-scaffold",
-    "slug": "sky-sight-scaffold",
+    "name": "Sky Sight",
+    "slug": "sky-sight",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
@@ -25,6 +25,28 @@
     },
     "web": {
       "favicon": "./assets/favicon.png"
-    }
+    },
+    "plugins": [
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Sky Sight uses the camera to photograph clouds for identification."
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Sky Sight can identify clouds in photos from your library."
+        }
+      ],
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Sky Sight uses your location to tag where a cloud observation was made."
+        }
+      ],
+      "expo-sqlite",
+      "@react-native-community/datetimepicker"
+    ]
   }
 }

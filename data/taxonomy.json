@@ -1,0 +1,590 @@
+{
+  "version": "0.1.0",
+  "source": "Adapted from the WMO International Cloud Atlas (https://cloudatlas.wmo.int/). 2017 additions (asperitas, volutus, fluctus, cavum, murus, cauda, flumen) included.",
+  "altitude_bands": [
+    {
+      "id": "high",
+      "name": "High",
+      "abbreviation": "H",
+      "range_m_polar": [3000, 8000],
+      "range_m_temperate": [5000, 13000],
+      "range_m_tropical": [6000, 18000]
+    },
+    {
+      "id": "mid",
+      "name": "Mid",
+      "abbreviation": "M",
+      "range_m_polar": [2000, 4000],
+      "range_m_temperate": [2000, 7000],
+      "range_m_tropical": [2000, 8000]
+    },
+    {
+      "id": "low",
+      "name": "Low",
+      "abbreviation": "L",
+      "range_m_polar": [0, 2000],
+      "range_m_temperate": [0, 2000],
+      "range_m_tropical": [0, 2000]
+    },
+    {
+      "id": "vertical",
+      "name": "Vertical / multi-level",
+      "abbreviation": "V",
+      "range_m_polar": [500, 8000],
+      "range_m_temperate": [600, 13000],
+      "range_m_tropical": [600, 18000]
+    }
+  ],
+  "rarity_tiers": [
+    {"id": "common", "label": "Common", "weight": 1},
+    {"id": "uncommon", "label": "Uncommon", "weight": 2},
+    {"id": "rare", "label": "Rare", "weight": 3},
+    {"id": "very_rare", "label": "Very Rare", "weight": 4},
+    {"id": "legendary", "label": "Legendary", "weight": 5}
+  ],
+  "genera": [
+    {
+      "id": "cirrus",
+      "name": "Cirrus",
+      "abbreviation": "Ci",
+      "etymology": "Latin cirrus, 'curl' or 'tuft of hair'",
+      "altitude_band": "high",
+      "rarity": "common",
+      "description": "Detached clouds in the form of white delicate filaments, or white or mostly white patches or narrow bands. They have a fibrous (hair-like) appearance, a silky sheen, or both.",
+      "composition": "ice_crystals",
+      "valid_species": ["fibratus", "uncinus", "spissatus", "castellanus", "floccus"],
+      "valid_varieties": ["intortus", "vertebratus", "undulatus", "radiatus", "duplicatus"],
+      "valid_features": ["mamma", "fluctus"],
+      "valid_accessories": [],
+      "weather_significance": "Often the first sign of an approaching warm front or jet-stream cirrus. Generally no precipitation reaches the ground."
+    },
+    {
+      "id": "cirrocumulus",
+      "name": "Cirrocumulus",
+      "abbreviation": "Cc",
+      "etymology": "Latin cirrus + cumulus, 'curl-heap'",
+      "altitude_band": "high",
+      "rarity": "uncommon",
+      "description": "Thin, white patches, sheets, or layers without shading, composed of very small elements in the form of grains, ripples, etc., merged or separate, more or less regularly arranged; most elements have an apparent width of less than one degree (about a little-finger width at arm's length).",
+      "composition": "ice_crystals",
+      "valid_species": ["stratiformis", "lenticularis", "castellanus", "floccus"],
+      "valid_varieties": ["undulatus", "lacunosus"],
+      "valid_features": ["virga", "mamma", "cavum"],
+      "valid_accessories": [],
+      "weather_significance": "Mackerel sky — historically associated with changeable weather. Often indicates instability at high levels."
+    },
+    {
+      "id": "cirrostratus",
+      "name": "Cirrostratus",
+      "abbreviation": "Cs",
+      "etymology": "Latin cirrus + stratus, 'curl-layer'",
+      "altitude_band": "high",
+      "rarity": "common",
+      "description": "Transparent, whitish veil of fibrous or smooth appearance, totally or partly covering the sky, and generally producing halo phenomena.",
+      "composition": "ice_crystals",
+      "valid_species": ["fibratus", "nebulosus"],
+      "valid_varieties": ["duplicatus", "undulatus"],
+      "valid_features": [],
+      "valid_accessories": [],
+      "weather_significance": "Classic precursor of a warm front. A 22-degree halo around sun or moon is the giveaway. Often followed within 12-24 hours by precipitation."
+    },
+    {
+      "id": "altocumulus",
+      "name": "Altocumulus",
+      "abbreviation": "Ac",
+      "etymology": "Latin altum + cumulus, 'high heap'",
+      "altitude_band": "mid",
+      "rarity": "common",
+      "description": "White or grey, or both white and grey, patch, sheet or layer of cloud, generally with shading, composed of laminae, rounded masses, rolls, etc., which are sometimes partly fibrous or diffuse. Most regularly-arranged elements have an apparent width of one to five degrees.",
+      "composition": "water_droplets",
+      "valid_species": ["stratiformis", "lenticularis", "castellanus", "floccus", "volutus"],
+      "valid_varieties": ["translucidus", "perlucidus", "opacus", "duplicatus", "undulatus", "radiatus", "lacunosus"],
+      "valid_features": ["virga", "mamma", "asperitas", "fluctus", "cavum"],
+      "valid_accessories": [],
+      "weather_significance": "Ac castellanus in the morning suggests afternoon thunderstorms (instability aloft). Ac lenticularis indicates mountain wave activity."
+    },
+    {
+      "id": "altostratus",
+      "name": "Altostratus",
+      "abbreviation": "As",
+      "etymology": "Latin altum + stratus, 'high layer'",
+      "altitude_band": "mid",
+      "rarity": "common",
+      "description": "Greyish or bluish sheet or layer of striated, fibrous, or uniform appearance, totally or partly covering the sky, and having parts thin enough to reveal the sun at least vaguely, as through ground glass.",
+      "composition": "water_and_ice",
+      "valid_species": [],
+      "valid_varieties": ["translucidus", "opacus", "duplicatus", "undulatus", "radiatus"],
+      "valid_features": ["virga", "praecipitatio", "mamma"],
+      "valid_accessories": ["pannus"],
+      "weather_significance": "Often signals an approaching warm front. Can produce light steady precipitation as it thickens."
+    },
+    {
+      "id": "nimbostratus",
+      "name": "Nimbostratus",
+      "abbreviation": "Ns",
+      "etymology": "Latin nimbus + stratus, 'rain layer'",
+      "altitude_band": "mid",
+      "rarity": "common",
+      "description": "Grey cloud layer, often dark, the appearance of which is rendered diffuse by more or less continuously falling rain or snow which, in most cases, reaches the ground. It is thick enough throughout to blot out the sun.",
+      "composition": "water_and_ice",
+      "valid_species": [],
+      "valid_varieties": [],
+      "valid_features": ["praecipitatio", "virga"],
+      "valid_accessories": ["pannus"],
+      "weather_significance": "The classic rain cloud — produces sustained, widespread precipitation. Thick enough to fully obscure the sun."
+    },
+    {
+      "id": "stratocumulus",
+      "name": "Stratocumulus",
+      "abbreviation": "Sc",
+      "etymology": "Latin stratus + cumulus, 'layer-heap'",
+      "altitude_band": "low",
+      "rarity": "common",
+      "description": "Grey or whitish, or both grey and whitish, patch, sheet or layer of cloud which almost always has dark parts, composed of tessellations, rounded masses, rolls, etc., which are non-fibrous (except for virga) and which may or may not be merged. Most regularly-arranged elements have an apparent width of more than five degrees.",
+      "composition": "water_droplets",
+      "valid_species": ["stratiformis", "lenticularis", "castellanus", "floccus", "volutus"],
+      "valid_varieties": ["translucidus", "perlucidus", "opacus", "duplicatus", "undulatus", "radiatus", "lacunosus"],
+      "valid_features": ["mamma", "virga", "praecipitatio", "fluctus", "asperitas", "cavum"],
+      "valid_accessories": [],
+      "weather_significance": "Globally the most abundant cloud type by area. Generally indicates settled, stable conditions; can produce light drizzle."
+    },
+    {
+      "id": "stratus",
+      "name": "Stratus",
+      "abbreviation": "St",
+      "etymology": "Latin stratus, 'layer' or 'spread out'",
+      "altitude_band": "low",
+      "rarity": "common",
+      "description": "Generally grey cloud layer with a fairly uniform base, which may give drizzle, ice prisms or snow grains. When the sun is visible through the cloud, its outline is clearly discernible. Stratus does not produce halo phenomena.",
+      "composition": "water_droplets",
+      "valid_species": ["nebulosus", "fractus"],
+      "valid_varieties": ["opacus", "translucidus", "undulatus"],
+      "valid_features": ["praecipitatio", "fluctus"],
+      "valid_accessories": [],
+      "weather_significance": "Essentially fog aloft. Common in calm, humid, stable air masses; valley fog lifting in the morning often becomes stratus."
+    },
+    {
+      "id": "cumulus",
+      "name": "Cumulus",
+      "abbreviation": "Cu",
+      "etymology": "Latin cumulus, 'heap' or 'pile'",
+      "altitude_band": "vertical",
+      "rarity": "common",
+      "description": "Detached clouds, generally dense and with sharp outlines, developing vertically in the form of rising mounds, domes or towers, of which the bulging upper part often resembles a cauliflower. The sunlit parts of these clouds are mostly brilliant white; their base is relatively dark and nearly horizontal.",
+      "composition": "water_droplets",
+      "valid_species": ["humilis", "mediocris", "congestus", "fractus"],
+      "valid_varieties": ["radiatus"],
+      "valid_features": ["pileus", "velum", "virga", "praecipitatio", "arcus", "pannus", "tuba", "fluctus"],
+      "valid_accessories": ["pileus", "velum", "pannus"],
+      "weather_significance": "Cu humilis = fair-weather. Cu mediocris = developing. Cu congestus = active convection, may produce showers and is one step from Cb."
+    },
+    {
+      "id": "cumulonimbus",
+      "name": "Cumulonimbus",
+      "abbreviation": "Cb",
+      "etymology": "Latin cumulus + nimbus, 'rain heap'",
+      "altitude_band": "vertical",
+      "rarity": "uncommon",
+      "description": "Heavy and dense cloud, with considerable vertical extent, in the form of a mountain or huge towers. At least part of its upper portion is usually smooth, or fibrous or striated, and nearly always flattened; this part often spreads out in the shape of an anvil or vast plume.",
+      "composition": "water_and_ice",
+      "valid_species": ["calvus", "capillatus"],
+      "valid_varieties": [],
+      "valid_features": ["praecipitatio", "virga", "incus", "mamma", "pileus", "velum", "arcus", "murus", "cauda", "tuba", "pannus"],
+      "valid_accessories": ["pannus", "pileus", "velum", "flumen"],
+      "weather_significance": "The thunderstorm. Produces lightning, heavy rain, hail, microbursts, and potentially tornadoes (with murus/tuba). Cb capillatus incus is the textbook anvil thunderhead."
+    }
+  ],
+  "species": [
+    {
+      "id": "fibratus",
+      "name": "Fibratus",
+      "etymology": "Latin fibratus, 'fibered'",
+      "description": "Clouds in the form of nearly straight or more or less irregularly curved filaments, without tufts or hooks at the ends.",
+      "applies_to_genera": ["cirrus", "cirrostratus"],
+      "rarity": "common"
+    },
+    {
+      "id": "uncinus",
+      "name": "Uncinus",
+      "etymology": "Latin uncinus, 'hooked'",
+      "description": "Cirrus, often shaped like a comma, ending at the top in a hook, or in a tuft, the upper part of which is not in the form of a rounded protuberance.",
+      "applies_to_genera": ["cirrus"],
+      "rarity": "uncommon"
+    },
+    {
+      "id": "spissatus",
+      "name": "Spissatus",
+      "etymology": "Latin spissatus, 'thickened'",
+      "description": "Cirrus dense enough to appear greyish when viewed toward the sun; it may also appear white when viewed at a large angle from the sun. Often the residue of the upper portion of a cumulonimbus.",
+      "applies_to_genera": ["cirrus"],
+      "rarity": "uncommon"
+    },
+    {
+      "id": "castellanus",
+      "name": "Castellanus",
+      "etymology": "Latin castellanus, 'of a castle'",
+      "description": "Clouds which present, in at least some portion of their upper part, cumuliform protuberances in the form of turrets which generally give the cloud a crenellated appearance. The turrets are connected by a common base.",
+      "applies_to_genera": ["cirrus", "cirrocumulus", "altocumulus", "stratocumulus"],
+      "rarity": "uncommon",
+      "weather_significance": "Indicates instability at the cloud's altitude. Ac castellanus in the morning is a classic precursor of afternoon thunderstorms."
+    },
+    {
+      "id": "floccus",
+      "name": "Floccus",
+      "etymology": "Latin floccus, 'tuft of wool'",
+      "description": "A species in which each cloud unit is a small tuft with a cumuliform appearance, the lower part of which is more or less ragged and often accompanied by virga.",
+      "applies_to_genera": ["cirrus", "cirrocumulus", "altocumulus"],
+      "rarity": "uncommon"
+    },
+    {
+      "id": "stratiformis",
+      "name": "Stratiformis",
+      "etymology": "Latin stratus + forma, 'layer-shaped'",
+      "description": "Clouds spread out in an extensive horizontal sheet or layer.",
+      "applies_to_genera": ["cirrocumulus", "altocumulus", "stratocumulus"],
+      "rarity": "common"
+    },
+    {
+      "id": "nebulosus",
+      "name": "Nebulosus",
+      "etymology": "Latin nebulosus, 'misty'",
+      "description": "A cloud like a nebulous veil or layer, showing no distinct details.",
+      "applies_to_genera": ["cirrostratus", "stratus"],
+      "rarity": "common"
+    },
+    {
+      "id": "lenticularis",
+      "name": "Lenticularis",
+      "etymology": "Latin lenticularis, 'lens-shaped'",
+      "description": "Clouds having the shape of lenses or almonds, often very elongated and usually with well-defined outlines; they occasionally show iridescence. Such clouds appear most often in formations of orographic origin, but may also occur in regions without marked orography.",
+      "applies_to_genera": ["cirrocumulus", "altocumulus", "stratocumulus"],
+      "rarity": "rare",
+      "weather_significance": "Telltale of mountain wave activity. Stationary lens shapes often hover over or downwind of ridges; pilots avoid them due to severe turbulence."
+    },
+    {
+      "id": "fractus",
+      "name": "Fractus",
+      "etymology": "Latin fractus, 'broken'",
+      "description": "Clouds in the form of irregular shreds, which have a clearly ragged appearance.",
+      "applies_to_genera": ["stratus", "cumulus"],
+      "rarity": "common"
+    },
+    {
+      "id": "humilis",
+      "name": "Humilis",
+      "etymology": "Latin humilis, 'low' or 'small'",
+      "description": "Cumulus of only slight vertical extent; they generally appear flattened.",
+      "applies_to_genera": ["cumulus"],
+      "rarity": "common",
+      "weather_significance": "Fair-weather cumulus. Indicates a stable atmosphere above the cloud layer."
+    },
+    {
+      "id": "mediocris",
+      "name": "Mediocris",
+      "etymology": "Latin mediocris, 'middling'",
+      "description": "Cumulus of moderate vertical extent, with small protuberances and sproutings.",
+      "applies_to_genera": ["cumulus"],
+      "rarity": "common"
+    },
+    {
+      "id": "congestus",
+      "name": "Congestus",
+      "etymology": "Latin congestus, 'piled up'",
+      "description": "Strongly sprouting cumulus, often of great vertical extent; their bulging upper part frequently resembles a cauliflower.",
+      "applies_to_genera": ["cumulus"],
+      "rarity": "common",
+      "weather_significance": "Late stage of cumulus before glaciation. May produce moderate to heavy showers. One step from becoming a cumulonimbus."
+    },
+    {
+      "id": "calvus",
+      "name": "Calvus",
+      "etymology": "Latin calvus, 'bald'",
+      "description": "Cumulonimbus in which at least some protuberances of the upper part are beginning to lose their cumuliform outlines but in which no cirriform parts can be distinguished. Protuberances and sproutings tend to form a whitish mass with more or less vertical striations.",
+      "applies_to_genera": ["cumulonimbus"],
+      "rarity": "uncommon",
+      "weather_significance": "Early stage of a thunderstorm — the top is glaciating but hasn't yet formed the fibrous anvil. Heavy showers, lightning possible."
+    },
+    {
+      "id": "capillatus",
+      "name": "Capillatus",
+      "etymology": "Latin capillatus, 'having hair'",
+      "description": "Cumulonimbus characterized by the presence in its upper portion of distinct cirriform parts of clearly fibrous or striated structure, frequently having the shape of an anvil, a plume, or a vast and more or less disorderly mass of hair.",
+      "applies_to_genera": ["cumulonimbus"],
+      "rarity": "uncommon",
+      "weather_significance": "The classic thunderhead with anvil top. Mature thunderstorm — lightning, heavy rain, hail, gusty outflow."
+    },
+    {
+      "id": "volutus",
+      "name": "Volutus",
+      "etymology": "Latin volutus, 'rolled'",
+      "description": "A long, typically low, horizontal, detached, tube-shaped cloud mass, often appearing to roll slowly about a horizontal axis. (Roll cloud — added to the WMO Cloud Atlas in 2017.)",
+      "applies_to_genera": ["altocumulus", "stratocumulus"],
+      "rarity": "very_rare",
+      "weather_significance": "Very rare. The famous Morning Glory cloud over the Gulf of Carpentaria, Australia, is the canonical example."
+    }
+  ],
+  "varieties": [
+    {
+      "id": "intortus",
+      "name": "Intortus",
+      "etymology": "Latin intortus, 'twisted'",
+      "description": "Cirrus whose filaments are very irregularly curved and often seemingly entangled in a capricious manner.",
+      "applies_to_genera": ["cirrus"],
+      "rarity": "common"
+    },
+    {
+      "id": "vertebratus",
+      "name": "Vertebratus",
+      "etymology": "Latin vertebratus, 'jointed'",
+      "description": "Clouds with elements arranged in a manner suggestive of vertebrae, ribs, or a fish skeleton.",
+      "applies_to_genera": ["cirrus"],
+      "rarity": "uncommon"
+    },
+    {
+      "id": "undulatus",
+      "name": "Undulatus",
+      "etymology": "Latin undulatus, 'wavy'",
+      "description": "Clouds in patches, sheets or layers, showing undulations. These undulations may be observed in fairly uniform cloud layers or in clouds composed of elements, separate or merged. Sometimes a double system of undulations is in evidence.",
+      "applies_to_genera": ["cirrocumulus", "cirrostratus", "altocumulus", "altostratus", "stratocumulus", "stratus"],
+      "rarity": "common"
+    },
+    {
+      "id": "radiatus",
+      "name": "Radiatus",
+      "etymology": "Latin radiatus, 'rayed'",
+      "description": "Clouds showing broad parallel bands or arranged in parallel bands which, owing to the effect of perspective, seem to converge toward a point on the horizon or, when the bands cross the whole sky, toward two opposite points on the horizon, called 'radiation points.'",
+      "applies_to_genera": ["cirrus", "altocumulus", "altostratus", "stratocumulus", "cumulus"],
+      "rarity": "common"
+    },
+    {
+      "id": "lacunosus",
+      "name": "Lacunosus",
+      "etymology": "Latin lacunosus, 'full of holes'",
+      "description": "Cloud patches, sheets or layers, usually rather thin, marked by more or less regularly distributed round holes, many of them with fringed edges. Cloud elements and clear spaces are often arranged in a manner suggesting a net or a honeycomb.",
+      "applies_to_genera": ["cirrocumulus", "altocumulus", "stratocumulus"],
+      "rarity": "rare"
+    },
+    {
+      "id": "duplicatus",
+      "name": "Duplicatus",
+      "etymology": "Latin duplicatus, 'doubled'",
+      "description": "Clouds in superposed patches, sheets or layers at slightly different levels, sometimes partly merged.",
+      "applies_to_genera": ["cirrus", "cirrostratus", "altocumulus", "altostratus", "stratocumulus"],
+      "rarity": "uncommon"
+    },
+    {
+      "id": "translucidus",
+      "name": "Translucidus",
+      "etymology": "Latin translucidus, 'translucent'",
+      "description": "Clouds in an extensive patch, sheet or layer, the greater part of which is sufficiently translucent to reveal the position of the sun or moon.",
+      "applies_to_genera": ["altocumulus", "altostratus", "stratocumulus", "stratus"],
+      "rarity": "common"
+    },
+    {
+      "id": "perlucidus",
+      "name": "Perlucidus",
+      "etymology": "Latin perlucidus, 'transparent'",
+      "description": "Clouds in an extensive patch, sheet or layer, with distinct but sometimes very small spaces between their elements, through which the sun, moon, the blue of the sky, higher clouds, or stars may be seen.",
+      "applies_to_genera": ["altocumulus", "stratocumulus"],
+      "rarity": "common"
+    },
+    {
+      "id": "opacus",
+      "name": "Opacus",
+      "etymology": "Latin opacus, 'shady'",
+      "description": "Clouds in an extensive patch, sheet or layer, the greater part of which is sufficiently opaque to mask the sun or moon completely.",
+      "applies_to_genera": ["altocumulus", "altostratus", "stratocumulus", "stratus"],
+      "rarity": "common"
+    }
+  ],
+  "supplementary_features": [
+    {
+      "id": "incus",
+      "name": "Incus",
+      "etymology": "Latin incus, 'anvil'",
+      "description": "The upper portion of a cumulonimbus spread out into the shape of an anvil with a smooth, fibrous, or striated appearance.",
+      "applies_to_genera": ["cumulonimbus"],
+      "rarity": "uncommon",
+      "weather_significance": "Indicates the storm has reached the tropopause and is spreading out. Often the most photogenic part of a thunderstorm."
+    },
+    {
+      "id": "mamma",
+      "name": "Mamma",
+      "etymology": "Latin mamma, 'udder' or 'breast'",
+      "description": "Hanging protuberances, like udders, on the under-surface of a cloud. (Plural mammae or mammatus when used as the adjective form.)",
+      "applies_to_genera": ["cirrus", "cirrocumulus", "altocumulus", "altostratus", "stratocumulus", "cumulonimbus"],
+      "rarity": "rare",
+      "weather_significance": "Famously associated with the underside of cumulonimbus anvils, often after severe weather has passed. Sinking, cool, moisture-laden pockets."
+    },
+    {
+      "id": "virga",
+      "name": "Virga",
+      "etymology": "Latin virga, 'rod' or 'streak'",
+      "description": "Vertical or inclined trails of precipitation (fall streaks) attached to the under-surface of a cloud, which do not reach the earth's surface.",
+      "applies_to_genera": ["cirrocumulus", "altocumulus", "altostratus", "nimbostratus", "stratocumulus", "cumulus", "cumulonimbus"],
+      "rarity": "common",
+      "weather_significance": "Precipitation evaporating before reaching the ground — common in dry-low-level environments."
+    },
+    {
+      "id": "praecipitatio",
+      "name": "Praecipitatio",
+      "etymology": "Latin praecipitatio, 'falling headlong'",
+      "description": "Precipitation (rain, drizzle, snow, ice pellets, hail, etc.) falling from a cloud and reaching the earth's surface.",
+      "applies_to_genera": ["altostratus", "nimbostratus", "stratocumulus", "stratus", "cumulus", "cumulonimbus"],
+      "rarity": "common"
+    },
+    {
+      "id": "arcus",
+      "name": "Arcus",
+      "etymology": "Latin arcus, 'arch' or 'bow'",
+      "description": "A dense, horizontal roll, with more or less ragged edges, on the lower front part of certain clouds and having, when extensive, the appearance of a dark, menacing arch. (Shelf cloud or, when detached, roll cloud.)",
+      "applies_to_genera": ["cumulonimbus", "cumulus"],
+      "rarity": "rare",
+      "weather_significance": "Marks the leading edge of a thunderstorm's outflow boundary — strong gust front immediately follows."
+    },
+    {
+      "id": "tuba",
+      "name": "Tuba",
+      "etymology": "Latin tuba, 'trumpet'",
+      "description": "Cloud column or inverted cloud cone, protruding from a cloud base; it constitutes the cloudy manifestation of a more or less intense vortex.",
+      "applies_to_genera": ["cumulus", "cumulonimbus"],
+      "rarity": "very_rare",
+      "weather_significance": "Funnel cloud. If it touches the ground or water, it is officially a tornado or waterspout."
+    },
+    {
+      "id": "asperitas",
+      "name": "Asperitas",
+      "etymology": "Latin asperitas, 'roughness'",
+      "description": "Well-defined, wave-like structures in the under-surface of the cloud, more chaotic and with less horizontal organisation than undulatus. Asperitas is characterised by localised waves in the cloud base, either smooth or dappled with smaller features, sometimes descending into sharp points. (Added to the WMO Cloud Atlas in 2017 — the first new feature in over 50 years.)",
+      "applies_to_genera": ["altocumulus", "stratocumulus"],
+      "rarity": "rare",
+      "weather_significance": "Most often observed after convective thunderstorm activity. Visually dramatic but does not itself imply severe weather."
+    },
+    {
+      "id": "fluctus",
+      "name": "Fluctus",
+      "etymology": "Latin fluctus, 'wave'",
+      "description": "A relatively short-lived wave formation, usually on the top surface of the cloud, in the form of curls or breaking waves (Kelvin-Helmholtz waves). (Added 2017.)",
+      "applies_to_genera": ["cirrus", "altocumulus", "stratocumulus", "stratus", "cumulus"],
+      "rarity": "very_rare",
+      "weather_significance": "Forms when there is strong vertical wind shear at the boundary between two air masses of different densities. Often dissipates within minutes."
+    },
+    {
+      "id": "cavum",
+      "name": "Cavum",
+      "etymology": "Latin cavum, 'hole'",
+      "description": "A well-defined generally circular (sometimes linear) hole in a thin layer of supercooled water droplet cloud. Virga or wisps of cirrus typically fall from the central part of the hole, which generally grows larger with time. (Fallstreak hole. Added 2017.)",
+      "applies_to_genera": ["cirrocumulus", "altocumulus", "altostratus"],
+      "rarity": "rare",
+      "weather_significance": "Caused by aircraft passing through the supercooled layer and seeding ice nucleation — the droplets freeze, fall as virga, and leave the hole behind."
+    },
+    {
+      "id": "murus",
+      "name": "Murus",
+      "etymology": "Latin murus, 'wall'",
+      "description": "A localised, persistent and often abrupt lowering of cloud from the base of a cumulonimbus from which tubas may form. (Wall cloud. Added 2017.)",
+      "applies_to_genera": ["cumulonimbus"],
+      "rarity": "rare",
+      "weather_significance": "Indicates the area of strongest updraft in a supercell. Tornadoes most often form from wall clouds. Severe-weather sign."
+    },
+    {
+      "id": "cauda",
+      "name": "Cauda",
+      "etymology": "Latin cauda, 'tail'",
+      "description": "A horizontal, tail-shaped cloud at low levels extending from the main precipitation region of a supercell cumulonimbus to the murus. (Tail cloud. Added 2017.)",
+      "applies_to_genera": ["cumulonimbus"],
+      "rarity": "very_rare"
+    }
+  ],
+  "accessory_clouds": [
+    {
+      "id": "pannus",
+      "name": "Pannus",
+      "etymology": "Latin pannus, 'shred' or 'piece of cloth'",
+      "description": "Ragged shreds, sometimes constituting a continuous layer, situated below another cloud and sometimes attached to it. (Often called 'scud.')",
+      "applies_to_genera": ["altostratus", "nimbostratus", "cumulus", "cumulonimbus"],
+      "rarity": "common"
+    },
+    {
+      "id": "pileus",
+      "name": "Pileus",
+      "etymology": "Latin pileus, 'cap'",
+      "description": "An accessory cloud of small horizontal extent, in the form of a cap or hood above the top, or attached to the upper part, of a cumuliform cloud, which often penetrates it. Several pileus may often be observed in superposition.",
+      "applies_to_genera": ["cumulus", "cumulonimbus"],
+      "rarity": "rare",
+      "weather_significance": "Forms when a rapidly rising cumulus tower forces a moist stable layer above it to lift and condense. Indicates a vigorous updraft."
+    },
+    {
+      "id": "velum",
+      "name": "Velum",
+      "etymology": "Latin velum, 'veil' or 'sail'",
+      "description": "An accessory cloud veil of great horizontal extent, close above, or attached to, the upper parts of one or several cumuliform clouds, which often pierce it.",
+      "applies_to_genera": ["cumulus", "cumulonimbus"],
+      "rarity": "rare"
+    },
+    {
+      "id": "flumen",
+      "name": "Flumen",
+      "etymology": "Latin flumen, 'river'",
+      "description": "Bands of low clouds associated with a supercell severe thunderstorm cumulonimbus, arranged parallel to the low-level winds and moving into or towards the supercell. (Beaver-tail inflow band. Added 2017.) Flumen are not, however, attached to the cumulonimbus base.",
+      "applies_to_genera": ["cumulonimbus"],
+      "rarity": "very_rare"
+    }
+  ],
+  "special_clouds": [
+    {
+      "id": "cataractagenitus",
+      "name": "Cataractagenitus",
+      "etymology": "Latin cataracta + genitus, 'born of a waterfall'",
+      "description": "Clouds which may develop locally in the vicinity of large waterfalls as a consequence of water broken up into spray by the falls.",
+      "rarity": "rare"
+    },
+    {
+      "id": "flammagenitus",
+      "name": "Flammagenitus",
+      "etymology": "Latin flamma + genitus, 'born of flame'",
+      "description": "Clouds which may develop as a consequence of convection initiated by heat from forest fires, wildfires or volcanic eruption activity. (Pyrocumulus / pyrocumulonimbus.)",
+      "rarity": "very_rare",
+      "weather_significance": "Pyrocumulonimbus can produce dry lightning that ignites new fires, and may inject smoke into the stratosphere."
+    },
+    {
+      "id": "homogenitus",
+      "name": "Homogenitus",
+      "etymology": "Latin homo + genitus, 'born of human'",
+      "description": "Clouds which form as a consequence of human activity. Examples include aircraft condensation trails (contrails), or clouds resulting from the rising of warm humid air from industrial processes such as cooling towers.",
+      "rarity": "common"
+    },
+    {
+      "id": "silvagenitus",
+      "name": "Silvagenitus",
+      "etymology": "Latin silva + genitus, 'born of forest'",
+      "description": "Clouds which may develop locally over forests as a result of increased humidity due to evaporation and evapotranspiration from a tree canopy.",
+      "rarity": "rare"
+    },
+    {
+      "id": "homomutatus",
+      "name": "Homomutatus",
+      "etymology": "Latin homo + mutatus, 'human-changed'",
+      "description": "Persistent contrails which over a period of time become transformed by wind and shear to look like more natural cirriform clouds.",
+      "rarity": "common"
+    },
+    {
+      "id": "nacreous",
+      "name": "Nacreous (Polar Stratospheric)",
+      "etymology": "From nacre, the iridescent material of mother-of-pearl",
+      "description": "Rare clouds that form in the polar stratosphere, between 15 and 25 km altitude, where temperatures fall below -78 degrees C. Display iridescent mother-of-pearl coloration around sunrise and sunset.",
+      "rarity": "legendary",
+      "best_observation": "High latitudes (Scandinavia, Alaska, Antarctica) in deep winter, during civil twilight when the troposphere is dark but the stratosphere is still sunlit.",
+      "weather_significance": "Implicated in stratospheric ozone destruction over the poles."
+    },
+    {
+      "id": "noctilucent",
+      "name": "Noctilucent (Polar Mesospheric)",
+      "etymology": "Latin noctilucens, 'night-shining'",
+      "description": "Rare clouds that form in the mesosphere at altitudes of around 80 km, becoming visible from the ground only in deep twilight when the lower atmosphere is in shadow but the mesosphere is still sunlit. Appear as electric-blue, wispy, fibrous patterns.",
+      "rarity": "legendary",
+      "best_observation": "Summer months, latitudes 50 to 70 degrees, 60 to 90 minutes after sunset or before sunrise. Northward-facing horizon (Northern Hemisphere) or southward (Southern Hemisphere).",
+      "weather_significance": "The highest clouds in Earth's atmosphere. Increasing sightings at lower latitudes are debated as a possible signature of upper-atmosphere change."
+    }
+  ]
+}

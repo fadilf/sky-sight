@@ -1,0 +1,179 @@
+{
+  "version": "0.1.0",
+  "tiers": [
+    {"id": "bronze", "label": "Bronze", "points": 10},
+    {"id": "silver", "label": "Silver", "points": 25},
+    {"id": "gold", "label": "Gold", "points": 75},
+    {"id": "platinum", "label": "Platinum", "points": 200}
+  ],
+  "achievements": [
+    {
+      "id": "first_catch",
+      "name": "First Catch",
+      "description": "Identify your first cloud.",
+      "tier": "bronze",
+      "rule": {"type": "observation_count", "min": 1}
+    },
+    {
+      "id": "cloud_spotter",
+      "name": "Cloud Spotter",
+      "description": "Identify 10 unique taxa.",
+      "tier": "silver",
+      "rule": {"type": "unique_taxa_count", "min": 10}
+    },
+    {
+      "id": "cloud_atlas",
+      "name": "Cloud Atlas",
+      "description": "Identify 25 unique taxa.",
+      "tier": "gold",
+      "rule": {"type": "unique_taxa_count", "min": 25}
+    },
+    {
+      "id": "master_atlas",
+      "name": "Master of the Atlas",
+      "description": "Spot every one of the ten cloud genera.",
+      "tier": "platinum",
+      "rule": {"type": "all_of_kind", "kind": "genus"}
+    },
+    {
+      "id": "high_collector",
+      "name": "Ice and Light",
+      "description": "Spot every high-altitude cloud genus (Ci, Cc, Cs).",
+      "tier": "silver",
+      "rule": {
+        "type": "all_genera",
+        "ids": ["cirrus", "cirrocumulus", "cirrostratus"]
+      }
+    },
+    {
+      "id": "mid_collector",
+      "name": "Middle Story",
+      "description": "Spot every mid-altitude cloud genus (Ac, As, Ns).",
+      "tier": "silver",
+      "rule": {
+        "type": "all_genera",
+        "ids": ["altocumulus", "altostratus", "nimbostratus"]
+      }
+    },
+    {
+      "id": "low_collector",
+      "name": "Down to Earth",
+      "description": "Spot every low-altitude cloud genus (Sc, St, Cu, Cb).",
+      "tier": "silver",
+      "rule": {
+        "type": "all_genera",
+        "ids": ["stratocumulus", "stratus", "cumulus", "cumulonimbus"]
+      }
+    },
+    {
+      "id": "convective_arc",
+      "name": "Birth of a Storm",
+      "description": "Document the convective lifecycle: Cu humilis, Cu congestus, and Cb capillatus.",
+      "tier": "gold",
+      "rule": {
+        "type": "all_combos",
+        "combos": [
+          {"genus": "cumulus", "species": ["humilis"]},
+          {"genus": "cumulus", "species": ["congestus"]},
+          {"genus": "cumulonimbus", "species": ["capillatus"]}
+        ]
+      }
+    },
+    {
+      "id": "halo_hunter",
+      "name": "Halo Hunter",
+      "description": "Spot cirrostratus producing a 22-degree halo around the sun or moon.",
+      "tier": "bronze",
+      "rule": {"type": "specific_genus", "id": "cirrostratus"}
+    },
+    {
+      "id": "anvil_crawler",
+      "name": "Anvil Crawler",
+      "description": "Spot a textbook thunderhead: Cumulonimbus capillatus with an incus anvil.",
+      "tier": "gold",
+      "rule": {
+        "type": "observation_match",
+        "genus": "cumulonimbus",
+        "species": ["capillatus"],
+        "features": ["incus"]
+      }
+    },
+    {
+      "id": "mountain_cap",
+      "name": "Mountain Cap",
+      "description": "Spot lenticularis — the lens-shaped cloud signature of standing mountain waves.",
+      "tier": "silver",
+      "rule": {"type": "species_seen", "id": "lenticularis"}
+    },
+    {
+      "id": "punch_hole",
+      "name": "Punch Hole",
+      "description": "Spot a cavum (fallstreak hole) — usually a calling card of aircraft passing through a supercooled layer.",
+      "tier": "gold",
+      "rule": {"type": "feature_seen", "id": "cavum"}
+    },
+    {
+      "id": "rippled_skies",
+      "name": "Rippled Skies",
+      "description": "Spot asperitas, the chaotic wavy underside added to the WMO Cloud Atlas in 2017.",
+      "tier": "gold",
+      "rule": {"type": "feature_seen", "id": "asperitas"}
+    },
+    {
+      "id": "wave_catcher",
+      "name": "Wave Catcher",
+      "description": "Spot fluctus — Kelvin-Helmholtz waves in the sky. Often dissipates within minutes.",
+      "tier": "platinum",
+      "rule": {"type": "feature_seen", "id": "fluctus"}
+    },
+    {
+      "id": "spinning_up",
+      "name": "Spinning Up",
+      "description": "Spot a tuba (funnel cloud) — a tornado or waterspout if it touches the surface.",
+      "tier": "platinum",
+      "rule": {"type": "feature_seen", "id": "tuba"}
+    },
+    {
+      "id": "roll_with_it",
+      "name": "Roll With It",
+      "description": "Spot a volutus (roll cloud).",
+      "tier": "platinum",
+      "rule": {"type": "species_seen", "id": "volutus"}
+    },
+    {
+      "id": "mother_of_pearl",
+      "name": "Mother of Pearl",
+      "description": "Photograph nacreous polar stratospheric clouds. Best seen in deep winter twilight at high latitudes.",
+      "tier": "platinum",
+      "rule": {"type": "special_seen", "id": "nacreous"}
+    },
+    {
+      "id": "twilight_glow",
+      "name": "Twilight Glow",
+      "description": "Photograph noctilucent clouds — the highest clouds in Earth's atmosphere, visible only in deep summer twilight.",
+      "tier": "platinum",
+      "rule": {"type": "special_seen", "id": "noctilucent"}
+    },
+    {
+      "id": "phoenix_cloud",
+      "name": "Phoenix Cloud",
+      "description": "Photograph flammagenitus (pyrocumulus) — a cloud born of fire or volcanic eruption.",
+      "tier": "platinum",
+      "rule": {"type": "special_seen", "id": "flammagenitus"}
+    },
+    {
+      "id": "dawn_spotter",
+      "name": "Dawn Spotter",
+      "description": "Identify a cloud during civil twilight (sun between -6 and 0 degrees).",
+      "tier": "bronze",
+      "rule": {"type": "sun_altitude_between", "min": -6, "max": 0}
+    },
+    {
+      "id": "conditions_matched",
+      "name": "Read the Sky",
+      "description": "Identify a cloud that matched the weather model's top prediction for your location at that time.",
+      "tier": "silver",
+      "rule": {"type": "matches_forecast"}
+    }
+  ]
+}

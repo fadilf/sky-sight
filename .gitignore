@@ -30,7 +30,8 @@ yarn-error.*
 .DS_Store
 *.pem
 
-# local env files
+# local env files (contain API keys — never commit)
+.env
 .env*.local
 
 # typescript
@@ -39,3 +40,5 @@ yarn-error.*
 # generated native folders
 /ios
 /android
+
+.entourage/

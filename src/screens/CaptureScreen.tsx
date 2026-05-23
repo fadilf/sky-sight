@@ -1,0 +1,549 @@
+import { Ionicons } from "@expo/vector-icons";
+import { useIsFocused } from "@react-navigation/native";
+import { CameraView, useCameraPermissions, type CameraType } from "expo-camera";
+import * as ImagePicker from "expo-image-picker";
+import { useRef, useState } from "react";
+import {
+  Image,
+  PanResponder,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+  type GestureResponderEvent,
+} from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { classifier } from "../classification";
+import type {
+  Candidate,
+  ClassificationResult,
+  GeoPoint,
+  WeatherContext,
+} from "../classification/types";
+import {
+  ConfirmObservationPanel,
+  type ConfirmedObservation,
+} from "../components/ConfirmObservationPanel";
+import { ResultPanel } from "../components/ResultPanel";
+import { addSighting } from "../storage/collection";
+import { weather } from "../weather";
+import {
+  firstExifLocation,
+  medianTimestamp,
+  parseExifTimestamp,
+  type Exif,
+} from "../utils/exif";
+
+type PendingResult = ClassificationResult | "pending" | { error: string };
+
+/** A captured/picked photo plus whatever EXIF the source attached. */
+interface Shot {
+  uri: string;
+  exif?: Exif;
+}
+
+interface PendingConfirm {
+  uris: string[];
+  initialTime: number | null;
+  initialLocation: GeoPoint | null;
+}
+
+interface ActiveCapture {
+  uris: string[];
+  observedAt?: number;
+  location?: GeoPoint;
+  context?: WeatherContext | null;
+  result: PendingResult;
+}
+
+/** Finger-spread change (in px) that maps to the full 0→1 zoom sweep. Larger =
+ * less sensitive. Tuned by feel; expect to nudge this on a real device. */
+const PINCH_RANGE_PX = 220;
+
+const clamp01 = (n: number): number => Math.min(1, Math.max(0, n));
+
+/** Distance between the first two active touches, or null if fewer than two. */
+function touchDistance(e: GestureResponderEvent): number | null {
+  const touches = e.nativeEvent.touches;
+  if (touches.length < 2) return null;
+  const [a, b] = touches;
+  return Math.hypot(a.pageX - b.pageX, a.pageY - b.pageY);
+}
+
+export function CaptureScreen() {
+  const insets = useSafeAreaInsets();
+  const isFocused = useIsFocused();
+  const [permission, requestPermission] = useCameraPermissions();
+  const [facing, setFacing] = useState<CameraType>("back");
+  const [shots, setShots] = useState<Shot[]>([]);
+  const [confirm, setConfirm] = useState<PendingConfirm | null>(null);
+  const [capture, setCapture] = useState<ActiveCapture | null>(null);
+  const cameraRef = useRef<CameraView | null>(null);
+
+  // Pinch-to-zoom. `zoom` is expo-camera's normalized 0–1 (percentage of the
+  // device's max zoom). We map the change in finger spread to a zoom delta;
+  // zoomRef mirrors the state so the gesture's start handler — captured once by
+  // useRef — always reads the current value rather than a stale closure.
+  const [zoom, setZoom] = useState(0);
+  const zoomRef = useRef(0);
+  const pinchStart = useRef<{ distance: number; zoom: number } | null>(null);
+  const pinch = useRef(
+    PanResponder.create({
+      onStartShouldSetPanResponder: (e) => e.nativeEvent.touches.length === 2,
+      onMoveShouldSetPanResponder: (e) => e.nativeEvent.touches.length === 2,
+      onPanResponderGrant: (e) => {
+        const d = touchDistance(e);
+        if (d != null) pinchStart.current = { distance: d, zoom: zoomRef.current };
+      },
+      onPanResponderMove: (e) => {
+        const start = pinchStart.current;
+        const d = touchDistance(e);
+        if (!start || d == null) return;
+        // PINCH_RANGE_PX = finger-spread change (px) for the full 0→1 sweep.
+        const next = clamp01(start.zoom + (d - start.distance) / PINCH_RANGE_PX);
+        zoomRef.current = next;
+        setZoom(next);
+      },
+      onPanResponderRelease: () => {
+        pinchStart.current = null;
+      },
+      onPanResponderTerminate: () => {
+        pinchStart.current = null;
+      },
+    })
+  ).current;
+
+  const resetZoom = () => {
+    zoomRef.current = 0;
+    setZoom(0);
+  };
+
+  if (!permission) {
+    return <View style={styles.container} />;
+  }
+
+  if (!permission.granted) {
+    return (
+      <View style={[styles.container, styles.permissionContainer]}>
+        <Text style={styles.permissionTitle}>Sky Sight needs the camera</Text>
+        <Text style={styles.permissionBody}>
+          We use your camera to photograph and identify clouds. Photos stay on
+          your device unless you choose to share them.
+        </Text>
+        <Pressable style={styles.primaryButton} onPress={requestPermission}>
+          <Text style={styles.primaryButtonText}>Grant permission</Text>
+        </Pressable>
+      </View>
+    );
+  }
+
+  const addShots = (newShots: Shot[]) => {
+    if (newShots.length > 0) setShots((prev) => [...prev, ...newShots]);
+  };
+
+  const removeShot = (uri: string) =>
+    setShots((prev) => prev.filter((s) => s.uri !== uri));
+
+  const handleCapture = async () => {
+    const photo = await cameraRef.current?.takePictureAsync({
+      quality: 0.7,
+      exif: true,
+    });
+    if (photo?.uri) addShots([{ uri: photo.uri, exif: photo.exif }]);
+  };
+
+  const handlePickFromGallery = async () => {
+    const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!perm.granted) return;
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ["images"],
+      allowsMultipleSelection: true,
+      quality: 0.7,
+      exif: true,
+    });
+    if (!result.canceled) {
+      addShots(result.assets.map((a) => ({ uri: a.uri, exif: a.exif })));
+    }
+  };
+
+  // Step 1: move from the photo tray to the confirm screen, seeding time and
+  // location from EXIF when the photos carry it.
+  const handleReview = () => {
+    if (shots.length === 0) return;
+    const times = shots
+      .map((s) => parseExifTimestamp(s.exif))
+      .filter((t): t is number => t !== null);
+    setConfirm({
+      uris: shots.map((s) => s.uri),
+      initialTime: medianTimestamp(times),
+      initialLocation: firstExifLocation(shots.map((s) => s.exif)),
+    });
+  };
+
+  // Step 2: run the classifier with the confirmed (optional) time + location.
+  const handleConfirm = async ({ observedAt, location }: ConfirmedObservation) => {
+    const pending = confirm;
+    if (!pending) return;
+    const uris = pending.uris;
+    setConfirm(null);
+    setCapture({ uris, observedAt, location, result: "pending" });
+    try {
+      // Fetch weather priors when we have a location; failure to do so must not
+      // block classification — the photo alone is still a valid input.
+      let context: WeatherContext | undefined;
+      if (location) {
+        try {
+          // null = no reliable data for this capture time; classify on the photo
+          // alone rather than passing stale priors. classify wants undefined, not
+          // null, for "no context", so coalesce.
+          context =
+            (await weather.getContext(
+              location,
+              observedAt ? new Date(observedAt) : undefined
+            )) ?? undefined;
+        } catch (e) {
+          if (__DEV__) console.warn("[capture] weather lookup failed:", e);
+        }
+      }
+      const result = await classifier.classify({
+        photoUris: uris,
+        capturedAt: observedAt ? new Date(observedAt) : undefined,
+        location,
+        context,
+      });
+      setCapture({ uris, observedAt, location, context: context ?? null, result });
+    } catch (e) {
+      setCapture({
+        uris,
+        observedAt,
+        location,
+        result: { error: e instanceof Error ? e.message : "Classifier failed" },
+      });
+    }
+  };
+
+  const handleAddToDex = async (candidate: Candidate) => {
+    const current = capture;
+    const modelVersion =
+      current && typeof current.result === "object" && "modelVersion" in current.result
+        ? current.result.modelVersion
+        : undefined;
+    try {
+      await addSighting({
+        observation: candidate.observation,
+        photoUris: current?.uris,
+        confidence: candidate.confidence,
+        reasoning: candidate.reasoning,
+        modelVersion,
+        observedAt: current?.observedAt,
+        latitude: current?.location?.latitude,
+        longitude: current?.location?.longitude,
+      });
+    } catch (e) {
+      if (__DEV__) console.warn("[capture] Failed to save sighting:", e);
+    }
+    setCapture(null);
+    setShots([]);
+  };
+
+  return (
+    <View style={styles.container}>
+      <View style={styles.preview} {...pinch.panHandlers}>
+        <CameraView
+          ref={cameraRef}
+          facing={facing}
+          style={StyleSheet.absoluteFill}
+          active={isFocused && !capture && !confirm}
+          zoom={zoom}
+        />
+      </View>
+
+      {zoom > 0.005 ? (
+        <View style={[styles.zoomPill, { top: insets.top + 48 }]} pointerEvents="none">
+          <Text style={styles.zoomPillText}>{Math.round(zoom * 100)}%</Text>
+        </View>
+      ) : null}
+
+      <View style={[styles.topBar, { paddingTop: insets.top + 8 }]}>
+        <Text style={styles.topTitle}>Camera</Text>
+        {shots.length > 0 ? (
+          <Text style={styles.topCount}>
+            {shots.length} photo{shots.length === 1 ? "" : "s"}
+          </Text>
+        ) : null}
+      </View>
+
+      {shots.length > 0 ? (
+        <View style={styles.tray}>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.trayContent}
+          >
+            {shots.map((shot) => (
+              <View key={shot.uri} style={styles.thumbWrap}>
+                <Image source={{ uri: shot.uri }} style={styles.thumb} />
+                <Pressable
+                  style={styles.thumbRemove}
+                  onPress={() => removeShot(shot.uri)}
+                  hitSlop={8}
+                >
+                  <Ionicons name="close" size={14} color="#fff" />
+                </Pressable>
+              </View>
+            ))}
+          </ScrollView>
+          <Pressable
+            style={({ pressed }) => [
+              styles.analyzeButton,
+              pressed && styles.pressed,
+            ]}
+            onPress={handleReview}
+          >
+            <Text style={styles.analyzeButtonText}>
+              Analyze {shots.length} photo{shots.length === 1 ? "" : "s"}
+            </Text>
+          </Pressable>
+        </View>
+      ) : (
+        <View style={styles.hint} pointerEvents="none">
+          <Text style={styles.hintText}>
+            Capture one or more shots of the same sky, then analyze them
+            together.
+          </Text>
+        </View>
+      )}
+
+      <View
+        style={[styles.bottomBar, { paddingBottom: insets.bottom + 16 }]}
+        pointerEvents="box-none"
+      >
+        <Pressable
+          style={styles.sideButton}
+          onPress={handlePickFromGallery}
+          accessibilityLabel="Pick from gallery"
+        >
+          <Ionicons name="images-outline" size={22} color="#e6edf7" />
+        </Pressable>
+        <Pressable
+          style={({ pressed }) => [
+            styles.shutter,
+            pressed && styles.shutterPressed,
+          ]}
+          onPress={handleCapture}
+          accessibilityLabel="Capture photo"
+        >
+          <View style={styles.shutterInner} />
+        </Pressable>
+        <Pressable
+          style={styles.sideButton}
+          onPress={() => {
+            resetZoom();
+            setFacing((f) => (f === "back" ? "front" : "back"));
+          }}
+          accessibilityLabel="Flip camera"
+        >
+          <Ionicons name="camera-reverse-outline" size={22} color="#e6edf7" />
+        </Pressable>
+      </View>
+
+      {confirm ? (
+        <ConfirmObservationPanel
+          photoUris={confirm.uris}
+          initialTime={confirm.initialTime}
+          initialLocation={confirm.initialLocation}
+          onConfirm={handleConfirm}
+          onBack={() => setConfirm(null)}
+        />
+      ) : null}
+
+      {capture ? (
+        <ResultPanel
+          photoUris={capture.uris}
+          result={capture.result}
+          context={capture.context}
+          onAddToDex={handleAddToDex}
+          onDiscard={() => setCapture(null)}
+        />
+      ) : null}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: "#000",
+  },
+  preview: {
+    ...StyleSheet.absoluteFillObject,
+  },
+  topBar: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    paddingHorizontal: 20,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+  },
+  topTitle: {
+    color: "#fff",
+    fontSize: 18,
+    fontWeight: "700",
+    textShadowColor: "rgba(0,0,0,0.6)",
+    textShadowRadius: 4,
+  },
+  topCount: {
+    color: "#fff",
+    fontSize: 14,
+    fontWeight: "600",
+    textShadowColor: "rgba(0,0,0,0.6)",
+    textShadowRadius: 4,
+  },
+  zoomPill: {
+    position: "absolute",
+    alignSelf: "center",
+    backgroundColor: "rgba(11, 18, 32, 0.7)",
+    borderRadius: 14,
+    paddingHorizontal: 12,
+    paddingVertical: 5,
+  },
+  zoomPillText: {
+    color: "#fff",
+    fontSize: 13,
+    fontWeight: "700",
+  },
+  tray: {
+    position: "absolute",
+    bottom: 130,
+    left: 0,
+    right: 0,
+    paddingHorizontal: 16,
+    gap: 10,
+  },
+  trayContent: {
+    gap: 8,
+    paddingVertical: 4,
+  },
+  thumbWrap: {
+    width: 64,
+    height: 64,
+  },
+  thumb: {
+    width: 64,
+    height: 64,
+    borderRadius: 8,
+    backgroundColor: "#1d2940",
+  },
+  thumbRemove: {
+    position: "absolute",
+    top: -6,
+    right: -6,
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    backgroundColor: "rgba(11,18,32,0.9)",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  analyzeButton: {
+    backgroundColor: "#5a86d4",
+    paddingVertical: 13,
+    borderRadius: 10,
+    alignItems: "center",
+  },
+  analyzeButtonText: {
+    color: "#0b1220",
+    fontWeight: "700",
+    fontSize: 15,
+  },
+  hint: {
+    position: "absolute",
+    bottom: 140,
+    left: 24,
+    right: 24,
+    alignItems: "center",
+  },
+  hintText: {
+    color: "rgba(255,255,255,0.85)",
+    fontSize: 13,
+    textAlign: "center",
+    textShadowColor: "rgba(0,0,0,0.6)",
+    textShadowRadius: 4,
+  },
+  bottomBar: {
+    position: "absolute",
+    bottom: 0,
+    left: 0,
+    right: 0,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-around",
+    paddingHorizontal: 24,
+    paddingTop: 12,
+  },
+  sideButton: {
+    width: 52,
+    height: 52,
+    borderRadius: 26,
+    backgroundColor: "rgba(11, 18, 32, 0.6)",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  shutter: {
+    width: 78,
+    height: 78,
+    borderRadius: 39,
+    backgroundColor: "rgba(255,255,255,0.25)",
+    alignItems: "center",
+    justifyContent: "center",
+    borderWidth: 4,
+    borderColor: "#fff",
+  },
+  shutterPressed: {
+    backgroundColor: "rgba(255,255,255,0.5)",
+  },
+  shutterInner: {
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    backgroundColor: "#fff",
+  },
+  pressed: {
+    opacity: 0.7,
+  },
+  permissionContainer: {
+    backgroundColor: "#0b1220",
+    paddingHorizontal: 32,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  permissionTitle: {
+    color: "#e6edf7",
+    fontSize: 22,
+    fontWeight: "700",
+    marginBottom: 12,
+    textAlign: "center",
+  },
+  permissionBody: {
+    color: "#c1cbdd",
+    fontSize: 14,
+    lineHeight: 20,
+    textAlign: "center",
+    marginBottom: 24,
+  },
+  primaryButton: {
+    backgroundColor: "#5a86d4",
+    paddingVertical: 12,
+    paddingHorizontal: 24,
+    borderRadius: 8,
+  },
+  primaryButtonText: {
+    color: "#0b1220",
+    fontWeight: "700",
+    fontSize: 14,
+  },
+});
