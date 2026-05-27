@@ -3,6 +3,8 @@ import type {
   AccessoryCloud,
   Genus,
   Observation,
+  RarityId,
+  RarityTier,
   SpecialCloud,
   Species,
   SupplementaryFeature,
@@ -23,6 +25,7 @@ const varietyIndex = byId(taxonomy.varieties);
 const featureIndex = byId(taxonomy.supplementary_features);
 const accessoryIndex = byId(taxonomy.accessory_clouds);
 const specialIndex = byId(taxonomy.special_clouds);
+const rarityIndex = byId(taxonomy.rarity_tiers);
 
 export const getGenus = (id: string): Genus | undefined => genusIndex.get(id);
 export const getSpecies = (id: string): Species | undefined =>
@@ -104,6 +107,25 @@ export const observationToTaxa = (obs: Observation): TaxonRef[] => {
 /** Stable string key for a taxon, e.g. "genus:cumulus". */
 export const taxonKey = (kind: TaxonKind, id: string): string =>
   `${kind}:${id}`;
+
+export const getRarityTier = (id: RarityId): RarityTier | undefined =>
+  rarityIndex.get(id);
+
+/**
+ * The rarity of an observation as a whole: the rarest tier among its component
+ * taxa (a common genus carrying a legendary feature is, overall, a notable find).
+ * Returns undefined only if nothing in the observation resolves.
+ */
+export const observationRarity = (obs: Observation): RarityTier | undefined => {
+  let peak: RarityTier | undefined;
+  for (const ref of observationToTaxa(obs)) {
+    const taxon = resolve(ref);
+    if (!taxon) continue;
+    const tier = getRarityTier(taxon.rarity);
+    if (tier && (!peak || tier.weight > peak.weight)) peak = tier;
+  }
+  return peak;
+};
 
 /**
  * Human-readable label for an observation, e.g.

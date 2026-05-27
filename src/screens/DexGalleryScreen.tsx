@@ -12,7 +12,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { DexStackParamList } from "../navigation/types";
-import { getGenus, getSpecial, formatObservation } from "../taxonomy";
+import { getGenus, getSpecial } from "../taxonomy";
 import { getSightings, type Sighting } from "../storage/collection";
 import { formatRelativeTime } from "../utils/time";
 
@@ -82,10 +82,11 @@ export function DexGalleryScreen({ navigation }: Props) {
             />
           ) : null}
           <View style={styles.grid}>
-            {rest.map((s) => (
+            {rest.map((s, i) => (
               <GridCard
                 key={s.id}
                 sighting={s}
+                index={i}
                 onPress={() =>
                   navigation.navigate("SightingDetail", { sightingId: s.id })
                 }
@@ -98,12 +99,12 @@ export function DexGalleryScreen({ navigation }: Props) {
   );
 }
 
-function describe(sighting: Sighting): string {
-  if (sighting.reasoning) return sighting.reasoning;
+/** Short label for the cloud type — genus or special-cloud name. */
+function typeLabel(sighting: Sighting): string {
   const genus = getGenus(sighting.observation.genus);
-  if (genus) return genus.description;
+  if (genus) return genus.name;
   const special = getSpecial(sighting.observation.genus);
-  return special?.description ?? "";
+  return special?.name ?? sighting.observation.genus;
 }
 
 function HeroCard({
@@ -122,51 +123,58 @@ function HeroCard({
       ]}
       onPress={onPress}
     >
-      <Thumbnail uri={sighting.photoUri} style={styles.heroImage} />
-      <View style={styles.cardBody}>
-        <Text style={styles.cardTitle}>
-          {formatObservation(sighting.observation)}
-        </Text>
-        <Text style={styles.cardDesc} numberOfLines={2}>
-          {describe(sighting)}
-        </Text>
-        <Text style={styles.cardTime}>
-          {formatRelativeTime(sighting.observedAt ?? sighting.createdAt)}
-        </Text>
-      </View>
+      <Thumbnail uri={sighting.photoUri} style={styles.fill} />
+      <Pills sighting={sighting} />
     </Pressable>
   );
 }
 
+// Repeating bento layout: rows of (tall, tall) → (full) → (short, short).
+// Paired tiles share a height so flex-wrap rows tile cleanly without gaps.
+const GRID_VARIANTS = [
+  "tall",
+  "tall",
+  "full",
+  "short",
+  "short",
+] as const;
+
 function GridCard({
   sighting,
+  index,
   onPress,
 }: {
   sighting: Sighting;
+  index: number;
   onPress: () => void;
 }) {
+  const variant = styles[GRID_VARIANTS[index % GRID_VARIANTS.length]];
   return (
     <Pressable
-      style={({ pressed }) => [
-        styles.card,
-        styles.gridCard,
-        pressed && styles.pressed,
-      ]}
+      style={({ pressed }) => [styles.card, variant, pressed && styles.pressed]}
       onPress={onPress}
     >
-      <Thumbnail uri={sighting.photoUri} style={styles.gridImage} />
-      <View style={styles.cardBody}>
-        <Text style={styles.cardTitle} numberOfLines={1}>
-          {formatObservation(sighting.observation)}
+      <Thumbnail uri={sighting.photoUri} style={styles.fill} />
+      <Pills sighting={sighting} />
+    </Pressable>
+  );
+}
+
+/** Bottom-of-card overlay: a cloud-type pill and a time-ago pill. */
+function Pills({ sighting }: { sighting: Sighting }) {
+  return (
+    <View style={styles.pillRow}>
+      <View style={styles.pill}>
+        <Text style={styles.pillText} numberOfLines={1}>
+          {typeLabel(sighting)}
         </Text>
-        <Text style={styles.cardDesc} numberOfLines={2}>
-          {describe(sighting)}
-        </Text>
-        <Text style={styles.cardTime}>
+      </View>
+      <View style={styles.pill}>
+        <Text style={styles.pillText} numberOfLines={1}>
           {formatRelativeTime(sighting.observedAt ?? sighting.createdAt)}
         </Text>
       </View>
-    </Pressable>
+    </View>
   );
 }
 
@@ -240,46 +248,51 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     overflow: "hidden",
     marginBottom: 12,
+    justifyContent: "flex-end",
   },
   heroCard: {
     width: "100%",
+    height: 240,
   },
-  heroImage: {
+  full: {
     width: "100%",
-    height: 220,
-    backgroundColor: "#1d2940",
+    height: 150,
   },
-  gridCard: {
+  tall: {
     width: "48.5%",
+    height: 210,
   },
-  gridImage: {
-    width: "100%",
-    height: 130,
+  short: {
+    width: "48.5%",
+    height: 140,
+  },
+  fill: {
+    ...StyleSheet.absoluteFillObject,
     backgroundColor: "#1d2940",
   },
   placeholder: {
     alignItems: "center",
     justifyContent: "center",
   },
-  cardBody: {
-    padding: 12,
+  pillRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    alignItems: "center",
+    gap: 6,
+    padding: 10,
   },
-  cardTitle: {
+  pill: {
+    backgroundColor: "rgba(11, 18, 32, 0.6)",
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 999,
+    maxWidth: "100%",
+  },
+  pillText: {
     color: "#e6edf7",
-    fontSize: 15,
+    fontSize: 12,
     fontWeight: "600",
     textTransform: "capitalize",
-  },
-  cardDesc: {
-    color: "#9fb0cc",
-    fontSize: 12,
-    marginTop: 4,
-    lineHeight: 16,
-  },
-  cardTime: {
-    color: "#6b7a96",
-    fontSize: 11,
-    marginTop: 8,
   },
   empty: {
     flex: 1,

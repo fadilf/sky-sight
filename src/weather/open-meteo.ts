@@ -55,6 +55,7 @@ const HOURLY_VARS = [
   "visibility",
   "relative_humidity_2m",
   "wind_speed_10m",
+  "precipitation",
 ] as const;
 
 interface OpenMeteoResponse {
@@ -69,6 +70,7 @@ interface OpenMeteoResponse {
     visibility?: (number | null)[];
     relative_humidity_2m?: (number | null)[];
     wind_speed_10m?: (number | null)[];
+    precipitation?: (number | null)[];
   };
   error?: boolean;
   reason?: string;
@@ -217,6 +219,7 @@ export class OpenMeteoProvider implements WeatherProvider {
       visibilityM: num(h.visibility?.[i]),
       relativeHumidity: num(h.relative_humidity_2m?.[i]),
       windSpeedKt: num(h.wind_speed_10m?.[i]),
+      precipitationMm: num(h.precipitation?.[i]),
     }));
   }
 }

@@ -12,6 +12,7 @@ import {
   View,
 } from "react-native";
 import { Drawer } from "../components/Drawer";
+import { LocationMap } from "../components/LocationMap";
 import type { DexStackParamList } from "../navigation/types";
 import {
   getSightingById,
@@ -73,7 +74,6 @@ function buildNameSegments(components: TaxonInfo[]): NameSegment[] {
   });
   return segments;
 }
-import { formatCoords } from "../utils/geo";
 import { formatRelativeTime } from "../utils/time";
 
 type Props = NativeStackScreenProps<DexStackParamList, "SightingDetail">;
@@ -183,11 +183,6 @@ export function SightingDetailScreen({ route }: Props) {
           {Math.round(sighting.confidence * 100)}% confidence ·{" "}
           {formatRelativeTime(sighting.observedAt ?? sighting.createdAt)}
         </Text>
-        {sighting.latitude !== null && sighting.longitude !== null ? (
-          <Text style={styles.meta}>
-            {formatCoords(sighting.latitude, sighting.longitude)}
-          </Text>
-        ) : null}
 
         {sighting.reasoning ? (
           <View style={styles.reasoningBox}>
@@ -218,6 +213,13 @@ export function SightingDetailScreen({ route }: Props) {
           {components.map((c, i) => (
             <ComponentItem key={`${c.kind}:${c.id}`} info={c} index={i} />
           ))}
+        </Drawer>
+
+        <Drawer title="Location">
+          <LocationMap
+            latitude={sighting.latitude}
+            longitude={sighting.longitude}
+          />
         </Drawer>
 
         {sighting.modelVersion ? (

@@ -67,6 +67,7 @@ const hourAt = (point: GeoPoint, time: Date): CloudForecastHour => {
     freezingLevelM: 2000 + ((s * 5) % 3000),
     visibilityM: 5000 + ((s * 3) % 20000),
     relativeHumidity: 30 + (s % 70),
+    precipitationMm: high > 80 && low > 60 ? (s % 8) : 0,
   };
 };
 

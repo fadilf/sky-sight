@@ -1,19 +1,240 @@
 import { Ionicons } from "@expo/vector-icons";
-import { StyleSheet, Text, View } from "react-native";
+import { useFocusEffect } from "@react-navigation/native";
+import * as Location from "expo-location";
+import { useCallback, useRef, useState } from "react";
+import {
+  ActivityIndicator,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
+import MapView, { Marker, UrlTile, type Region } from "react-native-maps";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { formatObservation } from "../taxonomy";
+import { getSightings, type Sighting } from "../storage/collection";
+import { formatRelativeTime } from "../utils/time";
+import { getLatestRadar, type GeoPoint, type RadarOverlay } from "../weather";
+import { PredictionCard } from "../components/PredictionCard";
+
+/** A sighting that actually carries coordinates, so lat/lng are non-null. */
+type LocatedSighting = Sighting & { latitude: number; longitude: number };
+
+const hasCoords = (s: Sighting): s is LocatedSighting =>
+  s.latitude != null && s.longitude != null;
+
+/** Fallback when we have neither a user fix nor any located sightings. */
+const DEFAULT_REGION: Region = {
+  latitude: 20,
+  longitude: 0,
+  latitudeDelta: 60,
+  longitudeDelta: 60,
+};
+
+/** A region that frames every supplied point, with a little breathing room. */
+const regionForPoints = (
+  points: { latitude: number; longitude: number }[]
+): Region => {
+  if (points.length === 0) return DEFAULT_REGION;
+  if (points.length === 1) {
+    return { ...points[0], latitudeDelta: 0.5, longitudeDelta: 0.5 };
+  }
+  let minLat = points[0].latitude;
+  let maxLat = points[0].latitude;
+  let minLng = points[0].longitude;
+  let maxLng = points[0].longitude;
+  for (const p of points) {
+    minLat = Math.min(minLat, p.latitude);
+    maxLat = Math.max(maxLat, p.latitude);
+    minLng = Math.min(minLng, p.longitude);
+    maxLng = Math.max(maxLng, p.longitude);
+  }
+  return {
+    latitude: (minLat + maxLat) / 2,
+    longitude: (minLng + maxLng) / 2,
+    latitudeDelta: Math.max((maxLat - minLat) * 1.4, 0.1),
+    longitudeDelta: Math.max((maxLng - minLng) * 1.4, 0.1),
+  };
+};
 
 export function MapScreen() {
   const insets = useSafeAreaInsets();
-  return (
-    <View style={[styles.container, { paddingTop: insets.top }]}>
-      <View style={styles.center}>
-        <Ionicons name="map-outline" size={64} color="#3a4a66" />
-        <Text style={styles.title}>Map &amp; Radar</Text>
-        <Text style={styles.body}>
-          Coming soon — live radar for your location, plus suggestions for which
-          clouds you might be able to spot right now.
-        </Text>
+  const [sightings, setSightings] = useState<LocatedSighting[]>([]);
+  const [initialRegion, setInitialRegion] = useState<Region | null>(null);
+  const [userLocated, setUserLocated] = useState(false);
+  // User's coordinates, kept for the "what you might see" forecast card.
+  const [userPoint, setUserPoint] = useState<GeoPoint | null>(null);
+  // Map bearing in degrees clockwise from north; drives the align button.
+  const [heading, setHeading] = useState(0);
+  // Radar overlay: toggled by the user, fetched lazily on first enable.
+  const [radarOn, setRadarOn] = useState(false);
+  const [radar, setRadar] = useState<RadarOverlay | null>(null);
+  const [radarLoading, setRadarLoading] = useState(false);
+  const mapRef = useRef<MapView>(null);
+  // The framing is computed once, from the first load, so revisiting the tab
+  // doesn't yank the camera back from wherever the user has panned.
+  const framedRef = useRef(false);
+
+  const load = useCallback(async () => {
+    const located = (await getSightings()).filter(hasCoords);
+    setSightings(located);
+
+    // A current-location fix is best-effort: it powers the blue dot and helps
+    // frame the map, but the map still works (showing sightings) without it.
+    let userPoint: { latitude: number; longitude: number } | null = null;
+    try {
+      const { status } = await Location.getForegroundPermissionsAsync();
+      const granted =
+        status === "granted"
+          ? true
+          : (await Location.requestForegroundPermissionsAsync()).status ===
+            "granted";
+      if (granted) {
+        const pos = await Location.getCurrentPositionAsync({
+          accuracy: Location.Accuracy.Balanced,
+        });
+        userPoint = {
+          latitude: pos.coords.latitude,
+          longitude: pos.coords.longitude,
+        };
+        setUserLocated(true);
+        setUserPoint(userPoint);
+      }
+    } catch {
+      // Ignore — fall back to framing on sightings alone.
+    }
+
+    if (!framedRef.current) {
+      framedRef.current = true;
+      const points = [...located.map((s) => ({
+        latitude: s.latitude,
+        longitude: s.longitude,
+      }))];
+      if (userPoint) points.push(userPoint);
+      setInitialRegion(regionForPoints(points));
+    }
+  }, []);
+
+  useFocusEffect(
+    useCallback(() => {
+      load();
+    }, [load])
+  );
+
+  // Native compass is hidden; mirror its behavior with a tracked heading so the
+  // custom button only shows (and points) once the map has been rotated.
+  const syncHeading = useCallback(async () => {
+    const cam = await mapRef.current?.getCamera();
+    if (cam) setHeading(cam.heading ?? 0);
+  }, []);
+
+  const alignNorth = useCallback(() => {
+    mapRef.current?.animateCamera({ heading: 0, pitch: 0 });
+    setHeading(0);
+  }, []);
+
+  // Toggle the radar layer. Frames go stale after ~10 min, so refetch the latest
+  // every time it's switched on rather than caching across the session.
+  const toggleRadar = useCallback(async () => {
+    if (radarOn) {
+      setRadarOn(false);
+      return;
+    }
+    setRadarLoading(true);
+    const overlay = await getLatestRadar();
+    setRadarLoading(false);
+    if (!overlay) return; // Fetch failed — leave the toggle off, no overlay.
+    setRadar(overlay);
+    setRadarOn(true);
+  }, [radarOn]);
+
+  if (!initialRegion) {
+    return (
+      <View style={[styles.container, styles.center]}>
+        <ActivityIndicator color="#5a86d4" />
       </View>
+    );
+  }
+
+  return (
+    <View style={styles.container}>
+      <MapView
+        ref={mapRef}
+        style={styles.map}
+        initialRegion={initialRegion}
+        showsUserLocation={userLocated}
+        showsMyLocationButton={userLocated}
+        showsCompass={false}
+        toolbarEnabled={false}
+        onRegionChangeComplete={syncHeading}
+      >
+        {radarOn && radar && (
+          <UrlTile
+            urlTemplate={radar.urlTemplate}
+            maximumZ={radar.maxZoom}
+            tileSize={radar.tileSize}
+            opacity={0.6}
+            zIndex={1}
+          />
+        )}
+        {sightings.map((s) => (
+          <Marker
+            key={s.id}
+            coordinate={{ latitude: s.latitude, longitude: s.longitude }}
+            title={formatObservation(s.observation)}
+            description={formatRelativeTime(s.observedAt ?? s.createdAt)}
+            pinColor="#5a86d4"
+          />
+        ))}
+      </MapView>
+      {Math.abs(heading) > 1 && (
+        <Pressable
+          onPress={alignNorth}
+          accessibilityLabel="Align map to north"
+          style={[styles.compass, { bottom: insets.bottom + 66 }]}
+        >
+          <Ionicons
+            name="compass"
+            size={26}
+            color="#e6edf7"
+            style={{ transform: [{ rotate: `${-heading}deg` }] }}
+          />
+        </Pressable>
+      )}
+
+      {/* Radar layer toggle, top-right below the status bar. */}
+      <Pressable
+        onPress={toggleRadar}
+        accessibilityLabel="Toggle weather radar"
+        accessibilityState={{ selected: radarOn }}
+        style={[
+          styles.radarToggle,
+          { top: insets.top + 12 },
+          radarOn && styles.radarToggleOn,
+        ]}
+      >
+        {radarLoading ? (
+          <ActivityIndicator size="small" color="#e6edf7" />
+        ) : (
+          <Ionicons
+            name="rainy"
+            size={22}
+            color={radarOn ? "#0b1220" : "#e6edf7"}
+          />
+        )}
+      </Pressable>
+      {radarOn && radar && (
+        <View style={[styles.radarCaption, { top: insets.top + 12 }]}>
+          <Text style={styles.radarCaptionText}>
+            {radar.attribution} · {formatRelativeTime(radar.frameTime.getTime())}
+          </Text>
+        </View>
+      )}
+
+      <PredictionCard point={userPoint} bottomInset={insets.bottom} />
+
+      {/* Keep the status bar legible over the map tiles. */}
+      <View style={[styles.statusBarScrim, { height: insets.top }]} />
     </View>
   );
 }
@@ -24,22 +245,58 @@ const styles = StyleSheet.create({
     backgroundColor: "#0b1220",
   },
   center: {
-    flex: 1,
     alignItems: "center",
     justifyContent: "center",
-    paddingHorizontal: 40,
-    gap: 12,
   },
-  title: {
+  map: {
+    flex: 1,
+  },
+  compass: {
+    position: "absolute",
+    right: 16,
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "rgba(11, 18, 32, 0.85)",
+    borderWidth: 1,
+    borderColor: "#1d2940",
+  },
+  radarToggle: {
+    position: "absolute",
+    right: 16,
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "rgba(11, 18, 32, 0.85)",
+    borderWidth: 1,
+    borderColor: "#1d2940",
+  },
+  radarToggleOn: {
+    backgroundColor: "#5a86d4",
+    borderColor: "#5a86d4",
+  },
+  radarCaption: {
+    position: "absolute",
+    right: 72,
+    height: 48,
+    justifyContent: "center",
+    paddingHorizontal: 12,
+    borderRadius: 16,
+    backgroundColor: "rgba(11, 18, 32, 0.85)",
+  },
+  radarCaptionText: {
     color: "#e6edf7",
-    fontSize: 22,
-    fontWeight: "700",
-    marginTop: 8,
+    fontSize: 12,
   },
-  body: {
-    color: "#8a9bb8",
-    fontSize: 14,
-    lineHeight: 20,
-    textAlign: "center",
+  statusBarScrim: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    backgroundColor: "rgba(11, 18, 32, 0.4)",
   },
 });

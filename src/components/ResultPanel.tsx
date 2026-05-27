@@ -15,7 +15,13 @@ import type {
   ClassificationResult,
   WeatherContext,
 } from "../classification/types";
-import { formatObservation } from "../taxonomy";
+import {
+  describeObservation,
+  formatObservation,
+  observationRarity,
+  taxonKey,
+} from "../taxonomy";
+import type { Observation, RarityId } from "../taxonomy/types";
 
 export interface ResultPanelProps {
   photoUris: string[];
@@ -26,6 +32,12 @@ export interface ResultPanelProps {
    * met data driving an ID can be eyeballed against the actual sky.
    */
   context?: WeatherContext | null;
+  /**
+   * Dex taxon keys (see taxonKey) collected before this capture. When provided,
+   * the best guess is checked against it to flag taxa new to the collection.
+   * Omitted (e.g. the lookup failed) hides the "new" indicator entirely.
+   */
+  collectedKeys?: Set<string>;
   onAddToDex: (candidate: Candidate) => void;
   onDiscard: () => void;
 }
@@ -34,6 +46,7 @@ export function ResultPanel({
   photoUris,
   result,
   context,
+  collectedKeys,
   onAddToDex,
   onDiscard,
 }: ResultPanelProps) {
@@ -89,7 +102,11 @@ export function ResultPanel({
         ) : "error" in result ? (
           <Text style={styles.error}>{result.error}</Text>
         ) : (
-          <ResultBody result={result} onAddToDex={onAddToDex} />
+          <ResultBody
+            result={result}
+            collectedKeys={collectedKeys}
+            onAddToDex={onAddToDex}
+          />
         )}
       </ScrollView>
 
@@ -110,9 +127,11 @@ export function ResultPanel({
 
 function ResultBody({
   result,
+  collectedKeys,
   onAddToDex,
 }: {
   result: ClassificationResult;
+  collectedKeys?: Set<string>;
   onAddToDex: (candidate: Candidate) => void;
 }) {
   const [primary, ...alternates] = result.candidates;
@@ -126,12 +145,22 @@ function ResultBody({
         <Text style={styles.observation}>
           {formatObservation(primary.observation)}
         </Text>
+        <BadgeRow
+          observation={primary.observation}
+          collectedKeys={collectedKeys}
+        />
         <Text style={styles.confidence}>
           {Math.round(primary.confidence * 100)}% confidence
         </Text>
         {primary.reasoning ? (
           <Text style={styles.reasoning}>{primary.reasoning}</Text>
         ) : null}
+        <View style={styles.shapeBlock}>
+          <Ionicons name="sparkles" size={14} color="#e0b15a" />
+          <Text style={styles.shapeText}>
+            That shape looks like {result.shapeResemblance}.
+          </Text>
+        </View>
         <Pressable
           style={({ pressed }) => [
             styles.addButton,
@@ -164,6 +193,76 @@ function ResultBody({
       ) : null}
     </View>
   );
+}
+
+/**
+ * Rarity tier and "new to your Dex" flags for the best guess. Rarity comes from
+ * the WMO taxonomy (the rarest component of the observation); newness from the
+ * pre-capture dex snapshot. When everything in the observation is already
+ * collected, only the rarity pill shows.
+ */
+function BadgeRow({
+  observation,
+  collectedKeys,
+}: {
+  observation: Observation;
+  collectedKeys?: Set<string>;
+}) {
+  const rarity = observationRarity(observation);
+
+  // Taxa in this observation not yet in the dex. Undefined collectedKeys (lookup
+  // failed) → skip the check entirely rather than claim everything is new.
+  const newTaxa = collectedKeys
+    ? describeObservation(observation).filter(
+        (t) => !collectedKeys.has(taxonKey(t.kind, t.id))
+      )
+    : [];
+  const total = describeObservation(observation).length;
+  const isNew = newTaxa.length > 0;
+  const allNew = isNew && newTaxa.length === total;
+
+  if (!rarity && !isNew) return null;
+
+  return (
+    <View style={styles.badgeArea}>
+      <View style={styles.badgeRow}>
+        {isNew ? (
+          <View style={[styles.badge, styles.newBadge]}>
+            <Ionicons name="add-circle" size={12} color="#0b1220" />
+            <Text style={styles.newBadgeText}>New to Dex</Text>
+          </View>
+        ) : null}
+        {rarity ? (
+          <View
+            style={[styles.badge, { backgroundColor: rarityColor(rarity.id) }]}
+          >
+            <Text style={styles.rarityBadgeText}>{rarity.label}</Text>
+          </View>
+        ) : null}
+      </View>
+      {isNew && !allNew ? (
+        <Text style={styles.newDetail}>
+          New: {newTaxa.map((t) => t.name).join(", ")}
+        </Text>
+      ) : null}
+    </View>
+  );
+}
+
+/** Background color for a rarity pill, escalating common → legendary. */
+function rarityColor(id: RarityId): string {
+  switch (id) {
+    case "common":
+      return "#3a4a66";
+    case "uncommon":
+      return "#3f7d57";
+    case "rare":
+      return "#3f6dc4";
+    case "very_rare":
+      return "#8a5bd0";
+    case "legendary":
+      return "#d99a2b";
+  }
 }
 
 /**
@@ -320,13 +419,63 @@ const styles = StyleSheet.create({
   confidence: {
     color: "#5a86d4",
     fontSize: 13,
-    marginTop: 4,
+    marginTop: 8,
   },
   reasoning: {
     color: "#c1cbdd",
     fontSize: 13,
     marginTop: 8,
     lineHeight: 18,
+  },
+  badgeArea: {
+    marginTop: 8,
+  },
+  badgeRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 6,
+  },
+  badge: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 3,
+    borderRadius: 6,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+  },
+  newBadge: {
+    backgroundColor: "#5ad48a",
+  },
+  newBadgeText: {
+    color: "#0b1220",
+    fontSize: 12,
+    fontWeight: "700",
+  },
+  rarityBadgeText: {
+    color: "#e6edf7",
+    fontSize: 12,
+    fontWeight: "700",
+  },
+  newDetail: {
+    color: "#8a9bb8",
+    fontSize: 12,
+    marginTop: 6,
+  },
+  shapeBlock: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    marginTop: 10,
+    backgroundColor: "#1c1a12",
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+  },
+  shapeText: {
+    color: "#e0b15a",
+    fontSize: 13,
+    fontStyle: "italic",
+    flex: 1,
   },
   altRow: {
     flexDirection: "row",

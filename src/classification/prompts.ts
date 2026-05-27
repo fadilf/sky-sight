@@ -21,6 +21,8 @@ The user will send a photograph. You must return up to 3 candidate interpretatio
 
 7. **Special clouds** (nacreous, noctilucent, flammagenitus, etc.) are returned as the genus field with empty species/varieties/features/accessories arrays.
 
+8. **Shape resemblance (pareidolia).** Separately from the classification, name what the overall cloud shape evokes — and be imaginative. Reach past the obvious: avoid bare nouns and the stock dragon/dolphin/bunny/face clichés. Aim for a specific, vivid image grounded in the actual silhouette, texture, and motion you see — a particular creature mid-action, a named object, a small scene or character (e.g. "a galleon running before the wind", "a sleeping fox curled around its tail", "an old man caught mid-sneeze", "a koi swimming up a waterfall"). Give it some character. Return one short phrase (a few words, not a sentence) in the top-level "shape_resemblance" field. Always give the closest impression even when the shape is loose — never leave it empty or generic. This is whimsical and must NOT influence the taxonomic IDs above.
+
 ## Output format
 
 Return a single JSON object (no markdown fences, no prose) with this exact shape:
@@ -36,10 +38,11 @@ Return a single JSON object (no markdown fences, no prose) with this exact shape
       "confidence": <number 0..1>,
       "reasoning": "<one or two sentences>"
     }
-  ]
+  ],
+  "shape_resemblance": "<short phrase — always the closest resemblance>"
 }
 
-Include up to 3 candidates in the "candidates" array, ranked by confidence (highest first). All five taxon arrays must always be present (use [] when none apply).
+Include up to 3 candidates in the "candidates" array, ranked by confidence (highest first). All five taxon arrays must always be present (use [] when none apply). The "shape_resemblance" field is always a non-empty phrase.
 
 ## Taxonomy reference (the source of truth)
 

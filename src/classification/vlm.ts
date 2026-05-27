@@ -19,6 +19,9 @@ const JPEG_QUALITY = 0.85;
 // "length"). Surfaced in errors and used to decide retriability.
 const MAX_TOKENS = 4096;
 const MAX_ATTEMPTS = 3;
+// shapeResemblance is a required field; if the model omits it despite the
+// prompt, fall back to a neutral phrase rather than dropping the contract.
+const SHAPE_RESEMBLANCE_FALLBACK = "a wisp still deciding what to become";
 
 /** Marks failures worth retrying (transient/truncated/unparseable), vs. hard errors. */
 class RetriableError extends Error {}
@@ -31,6 +34,11 @@ interface RawCandidate {
   accessories: string[];
   confidence: number;
   reasoning: string;
+}
+
+interface RawResponse {
+  candidates?: RawCandidate[];
+  shape_resemblance?: string | null;
 }
 
 export class VlmClassifier implements Classifier {
@@ -83,13 +91,17 @@ export class VlmClassifier implements Classifier {
     let lastError: unknown;
     for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
       try {
-        const candidates = await this.requestCandidates(imageBlocks, instruction);
+        const { candidates, shapeResemblance } = await this.requestCandidates(
+          imageBlocks,
+          instruction
+        );
         candidates.sort((a, b) => b.confidence - a.confidence);
         return {
           candidates,
           bestGuess: candidates[0],
           modelVersion: this.version,
           durationMs: Date.now() - start,
+          shapeResemblance,
         };
       } catch (e) {
         lastError = e;
@@ -110,7 +122,7 @@ export class VlmClassifier implements Classifier {
   private async requestCandidates(
     imageBlocks: { type: "image_url"; image_url: { url: string } }[],
     instruction: string
-  ): Promise<Candidate[]> {
+  ): Promise<{ candidates: Candidate[]; shapeResemblance: string }> {
     const response = await this.client.chat.completions.create({
       model: this.model,
       max_tokens: MAX_TOKENS,
@@ -133,7 +145,7 @@ export class VlmClassifier implements Classifier {
       );
     }
 
-    let parsed: { candidates?: RawCandidate[] };
+    let parsed: RawResponse;
     try {
       parsed = parseJsonObject(text);
     } catch {
@@ -176,7 +188,12 @@ export class VlmClassifier implements Classifier {
         "Classifier returned no valid candidates — all combinations rejected by the WMO taxonomy."
       );
     }
-    return candidates;
+    const raw = parsed.shape_resemblance;
+    const shapeResemblance =
+      typeof raw === "string" && raw.trim().length > 0
+        ? raw.trim()
+        : SHAPE_RESEMBLANCE_FALLBACK;
+    return { candidates, shapeResemblance };
   }
 }
 
@@ -198,7 +215,7 @@ function isRetriable(e: unknown): boolean {
  * fence wrapper, and trailing prose after the object. Throws if no complete
  * object is present (e.g. truncated mid-reply) — caller treats that as retriable.
  */
-function parseJsonObject(text: string): { candidates?: RawCandidate[] } {
+function parseJsonObject(text: string): RawResponse {
   const stripped = stripCodeFences(text);
   try {
     return JSON.parse(stripped);

@@ -42,6 +42,13 @@ export interface ClassificationResult {
   bestGuess: Candidate;
   modelVersion: string;
   durationMs: number;
+  /**
+   * Scene-level pareidolia: a short phrase for what the cloud's shape most
+   * resembles (an animal, object, face, …). Always present — the classifier
+   * finds the closest resemblance even when it's loose. Whimsical/observational,
+   * with no bearing on the taxonomic ID.
+   */
+  shapeResemblance: string;
 }
 
 export interface Classifier {

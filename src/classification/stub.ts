@@ -48,14 +48,27 @@ export class StubClassifier implements Classifier {
       ),
     ].filter((c) => validateObservation(c.observation).length === 0);
 
+    // shapeResemblance is required, so always emit a deterministic phrase.
+    const shapeResemblance = SHAPE_PHRASES[seed % SHAPE_PHRASES.length];
+
     return {
       candidates,
       bestGuess: candidates[0],
       modelVersion: this.version,
       durationMs: Date.now() - start,
+      shapeResemblance,
     };
   }
 }
+
+const SHAPE_PHRASES = [
+  "a galleon running before the wind",
+  "a sleeping fox curled around its tail",
+  "a koi swimming up a waterfall",
+  "an old king's tangled beard",
+  "a cathedral dissolving into spray",
+  "a tortoise carrying the moon",
+];
 
 const buildCandidate = (
   genus: string,

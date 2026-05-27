@@ -37,6 +37,8 @@ export interface CloudForecastHour {
   visibilityM?: number;
   /** Relative humidity at 2 m, 0–100 %. */
   relativeHumidity?: number;
+  /** Precipitation for the hour (mm) — nimbostratus / cumulonimbus cue. */
+  precipitationMm?: number;
 }
 
 export interface CloudForecast {

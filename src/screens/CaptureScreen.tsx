@@ -26,7 +26,7 @@ import {
   type ConfirmedObservation,
 } from "../components/ConfirmObservationPanel";
 import { ResultPanel } from "../components/ResultPanel";
-import { addSighting } from "../storage/collection";
+import { addSighting, getCollectedKeys } from "../storage/collection";
 import { weather } from "../weather";
 import {
   firstExifLocation,
@@ -55,6 +55,8 @@ interface ActiveCapture {
   location?: GeoPoint;
   context?: WeatherContext | null;
   result: PendingResult;
+  /** Dex taxon keys collected before this capture, for flagging new finds. */
+  collectedKeys?: Set<string>;
 }
 
 /** Finger-spread change (in px) that maps to the full 0→1 zoom sweep. Larger =
@@ -206,13 +208,26 @@ export function CaptureScreen() {
           if (__DEV__) console.warn("[capture] weather lookup failed:", e);
         }
       }
-      const result = await classifier.classify({
-        photoUris: uris,
-        capturedAt: observedAt ? new Date(observedAt) : undefined,
+      // Snapshot the dex (before this sighting is added) alongside the model
+      // call so the result can flag taxa that are new to the collection. A
+      // failed read just hides the "new" badge rather than blocking the ID.
+      const [result, collectedKeys] = await Promise.all([
+        classifier.classify({
+          photoUris: uris,
+          capturedAt: observedAt ? new Date(observedAt) : undefined,
+          location,
+          context,
+        }),
+        getCollectedKeys().catch(() => undefined),
+      ]);
+      setCapture({
+        uris,
+        observedAt,
         location,
-        context,
+        context: context ?? null,
+        result,
+        collectedKeys,
       });
-      setCapture({ uris, observedAt, location, context: context ?? null, result });
     } catch (e) {
       setCapture({
         uris,
@@ -363,6 +378,7 @@ export function CaptureScreen() {
           photoUris={capture.uris}
           result={capture.result}
           context={capture.context}
+          collectedKeys={capture.collectedKeys}
           onAddToDex={handleAddToDex}
           onDiscard={() => setCapture(null)}
         />
