@@ -1,7 +1,7 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect } from "@react-navigation/native";
 import * as Location from "expo-location";
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Pressable,
@@ -9,13 +9,17 @@ import {
   Text,
   View,
 } from "react-native";
-import MapView, { Marker, UrlTile, type Region } from "react-native-maps";
+import MapView, { UrlTile, type Region } from "react-native-maps";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { formatObservation } from "../taxonomy";
 import { getSightings, type Sighting } from "../storage/collection";
 import { formatRelativeTime } from "../utils/time";
 import { getLatestRadar, type GeoPoint, type RadarOverlay } from "../weather";
 import { PredictionCard } from "../components/PredictionCard";
+import {
+  CircularMarkerSnapshot,
+  SightingMarker,
+} from "../components/SightingMarker";
 
 /** A sighting that actually carries coordinates, so lat/lng are non-null. */
 type LocatedSighting = Sighting & { latitude: number; longitude: number };
@@ -70,18 +74,16 @@ export function MapScreen() {
   const [radarOn, setRadarOn] = useState(false);
   const [radar, setRadar] = useState<RadarOverlay | null>(null);
   const [radarLoading, setRadarLoading] = useState(false);
+  const [markerImages, setMarkerImages] = useState<Record<string, string>>({});
   const mapRef = useRef<MapView>(null);
   // The framing is computed once, from the first load, so revisiting the tab
   // doesn't yank the camera back from wherever the user has panned.
   const framedRef = useRef(false);
 
-  const load = useCallback(async () => {
-    const located = (await getSightings()).filter(hasCoords);
-    setSightings(located);
-
-    // A current-location fix is best-effort: it powers the blue dot and helps
-    // frame the map, but the map still works (showing sightings) without it.
-    let userPoint: { latitude: number; longitude: number } | null = null;
+  // A GPS fix can take seconds, so it must NOT gate the first paint. We resolve
+  // it in the background: it powers the blue dot + forecast card, and recenters
+  // the map only when there were no sightings to frame on.
+  const resolveLocation = useCallback(async (hadSightings: boolean) => {
     try {
       const { status } = await Location.getForegroundPermissionsAsync();
       const granted =
@@ -89,31 +91,45 @@ export function MapScreen() {
           ? true
           : (await Location.requestForegroundPermissionsAsync()).status ===
             "granted";
-      if (granted) {
-        const pos = await Location.getCurrentPositionAsync({
-          accuracy: Location.Accuracy.Balanced,
+      if (!granted) return;
+      const pos = await Location.getCurrentPositionAsync({
+        accuracy: Location.Accuracy.Balanced,
+      });
+      const point = {
+        latitude: pos.coords.latitude,
+        longitude: pos.coords.longitude,
+      };
+      setUserLocated(true);
+      setUserPoint(point);
+      // Empty map framed on the world default → ease over to the user instead.
+      if (!hadSightings) {
+        mapRef.current?.animateToRegion({
+          ...point,
+          latitudeDelta: 0.5,
+          longitudeDelta: 0.5,
         });
-        userPoint = {
-          latitude: pos.coords.latitude,
-          longitude: pos.coords.longitude,
-        };
-        setUserLocated(true);
-        setUserPoint(userPoint);
       }
     } catch {
-      // Ignore — fall back to framing on sightings alone.
-    }
-
-    if (!framedRef.current) {
-      framedRef.current = true;
-      const points = [...located.map((s) => ({
-        latitude: s.latitude,
-        longitude: s.longitude,
-      }))];
-      if (userPoint) points.push(userPoint);
-      setInitialRegion(regionForPoints(points));
+      // No location — the map still works framed on sightings alone.
     }
   }, []);
+
+  const load = useCallback(async () => {
+    const located = (await getSightings()).filter(hasCoords);
+    setSightings(located);
+
+    // Frame and paint immediately from the (fast, local) sightings — don't wait
+    // on the location fix.
+    if (!framedRef.current) {
+      framedRef.current = true;
+      setInitialRegion(
+        regionForPoints(
+          located.map((s) => ({ latitude: s.latitude, longitude: s.longitude }))
+        )
+      );
+      void resolveLocation(located.length > 0);
+    }
+  }, [resolveLocation]);
 
   useFocusEffect(
     useCallback(() => {
@@ -148,6 +164,28 @@ export function MapScreen() {
     setRadarOn(true);
   }, [radarOn]);
 
+  const photoUris = useMemo(
+    () =>
+      Array.from(
+        new Set(
+          sightings
+            .map((s) => s.photoUri)
+            .filter((uri): uri is string => uri != null && !markerImages[uri])
+        )
+      ),
+    [markerImages, sightings]
+  );
+
+  const rememberMarkerImage = useCallback(
+    (photoUri: string, markerImageUri: string) => {
+      setMarkerImages((current) => {
+        if (current[photoUri] === markerImageUri) return current;
+        return { ...current, [photoUri]: markerImageUri };
+      });
+    },
+    []
+  );
+
   if (!initialRegion) {
     return (
       <View style={[styles.container, styles.center]}>
@@ -178,15 +216,23 @@ export function MapScreen() {
           />
         )}
         {sightings.map((s) => (
-          <Marker
-            key={s.id}
+          <SightingMarker
+            key={`${s.id}:${s.photoUri ? markerImages[s.photoUri] ?? "pending" : "dot"}`}
             coordinate={{ latitude: s.latitude, longitude: s.longitude }}
+            photoUri={s.photoUri}
+            markerImageUri={s.photoUri ? markerImages[s.photoUri] : undefined}
             title={formatObservation(s.observation)}
             description={formatRelativeTime(s.observedAt ?? s.createdAt)}
-            pinColor="#5a86d4"
           />
         ))}
       </MapView>
+      {photoUris.map((uri) => (
+        <CircularMarkerSnapshot
+          key={uri}
+          photoUri={uri}
+          onReady={rememberMarkerImage}
+        />
+      ))}
       {Math.abs(heading) > 1 && (
         <Pressable
           onPress={alignNorth}
