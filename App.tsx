@@ -4,6 +4,7 @@ import { DarkTheme, NavigationContainer } from "@react-navigation/native";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import { StatusBar } from "expo-status-bar";
 import { useEffect } from "react";
+import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import type { DexStackParamList, RootTabParamList } from "./src/navigation/types";
 import { CaptureScreen } from "./src/screens/CaptureScreen";
@@ -73,9 +74,10 @@ export default function App() {
   }, []);
 
   return (
-    <SafeAreaProvider>
-      <StatusBar style="light" />
-      <NavigationContainer theme={theme}>
+    <GestureHandlerRootView style={{ flex: 1 }}>
+      <SafeAreaProvider>
+        <StatusBar style="light" />
+        <NavigationContainer theme={theme}>
         <Tab.Navigator
           screenOptions={({ route }) => ({
             headerShown: false,
@@ -109,8 +111,9 @@ export default function App() {
             component={CaptureScreen}
             options={{ title: "Camera" }}
           />
-        </Tab.Navigator>
-      </NavigationContainer>
-    </SafeAreaProvider>
+          </Tab.Navigator>
+        </NavigationContainer>
+      </SafeAreaProvider>
+    </GestureHandlerRootView>
   );
 }

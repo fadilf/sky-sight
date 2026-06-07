@@ -5,6 +5,7 @@ import {
   Image,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
+  Pressable,
   ScrollView,
   StyleSheet,
   Text,
@@ -13,6 +14,7 @@ import {
 } from "react-native";
 import { Drawer } from "../components/Drawer";
 import { LocationMap } from "../components/LocationMap";
+import { ZoomableImageViewer } from "../components/ZoomableImageViewer";
 import type { DexStackParamList } from "../navigation/types";
 import {
   getSightingById,
@@ -85,6 +87,7 @@ export function SightingDetailScreen({ route }: Props) {
   const [photos, setPhotos] = useState<string[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [pageIndex, setPageIndex] = useState(0);
+  const [zoomUri, setZoomUri] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -142,12 +145,13 @@ export function SightingDetailScreen({ route }: Props) {
             onMomentumScrollEnd={onScroll}
           >
             {photos.map((uri) => (
-              <Image
-                key={uri}
-                source={{ uri }}
-                style={{ width, height: width }}
-                resizeMode="cover"
-              />
+              <Pressable key={uri} onPress={() => setZoomUri(uri)}>
+                <Image
+                  source={{ uri }}
+                  style={{ width, height: width }}
+                  resizeMode="cover"
+                />
+              </Pressable>
             ))}
           </ScrollView>
           {photos.length > 1 ? (
@@ -228,6 +232,8 @@ export function SightingDetailScreen({ route }: Props) {
           </Text>
         ) : null}
       </View>
+
+      <ZoomableImageViewer uri={zoomUri} onClose={() => setZoomUri(null)} />
     </ScrollView>
   );
 }
