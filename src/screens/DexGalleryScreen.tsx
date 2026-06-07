@@ -1,8 +1,11 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect } from "@react-navigation/native";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
+import * as DocumentPicker from "expo-document-picker";
 import { useCallback, useState } from "react";
 import {
+  ActivityIndicator,
+  Alert,
   Image,
   Pressable,
   ScrollView,
@@ -14,6 +17,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { DexStackParamList } from "../navigation/types";
 import { getGenus, getSpecial } from "../taxonomy";
 import { getSightings, type Sighting } from "../storage/collection";
+import { restoreBackup, shareBackup } from "../storage/backup";
 import { formatRelativeTime } from "../utils/time";
 
 type Props = NativeStackScreenProps<DexStackParamList, "DexGallery">;
@@ -22,6 +26,69 @@ export function DexGalleryScreen({ navigation }: Props) {
   const insets = useSafeAreaInsets();
   const [sightings, setSightings] = useState<Sighting[]>([]);
   const [loaded, setLoaded] = useState(false);
+  const [exporting, setExporting] = useState(false);
+  const [importing, setImporting] = useState(false);
+
+  const onExport = useCallback(async () => {
+    if (exporting) return;
+    setExporting(true);
+    try {
+      const result = await shareBackup();
+      if (__DEV__) {
+        console.log(
+          `[backup] ${result.sightingCount} sightings, ` +
+            `${result.photoCount} photos → ${result.fileName}`
+        );
+      }
+    } catch (e) {
+      Alert.alert(
+        "Backup failed",
+        e instanceof Error ? e.message : "Could not export your collection."
+      );
+    } finally {
+      setExporting(false);
+    }
+  }, [exporting]);
+
+  const onImport = useCallback(async () => {
+    if (importing) return;
+    const pick = await DocumentPicker.getDocumentAsync({
+      type: ["application/zip", "application/x-zip-compressed"],
+      copyToCacheDirectory: true,
+    });
+    if (pick.canceled || !pick.assets[0]) return;
+    const uri = pick.assets[0].uri;
+    Alert.alert(
+      "Restore backup?",
+      "This replaces your current Dex with the contents of the chosen zip. Existing sightings and photos will be deleted.",
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Restore",
+          style: "destructive",
+          onPress: async () => {
+            setImporting(true);
+            try {
+              const result = await restoreBackup(uri);
+              const rows = await getSightings();
+              setSightings(rows);
+              Alert.alert(
+                "Collection restored",
+                `${result.sightingCount} sightings, ${result.photoCount} photos.`
+              );
+            } catch (e) {
+              Alert.alert(
+                "Restore failed",
+                e instanceof Error ? e.message : "Could not restore the backup."
+              );
+            } finally {
+              setImporting(false);
+            }
+          },
+        },
+      ]
+    );
+  }, [importing]);
 
   useFocusEffect(
     useCallback(() => {
@@ -51,16 +118,52 @@ export function DexGalleryScreen({ navigation }: Props) {
           <Text style={styles.title}>Sky Sight</Text>
           <Text style={styles.subtitle}>Your cloud dex</Text>
         </View>
-        <Pressable
-          onPress={() => navigation.navigate("GenusGuide")}
-          style={({ pressed }) => [
-            styles.guideButton,
-            pressed && styles.pressed,
-          ]}
-        >
-          <Ionicons name="book-outline" size={16} color="#0b1220" />
-          <Text style={styles.guideButtonText}>Genera</Text>
-        </Pressable>
+        <View style={styles.headerActions}>
+          <Pressable
+            onPress={onImport}
+            disabled={importing}
+            accessibilityLabel="Restore from backup"
+            style={({ pressed }) => [
+              styles.iconButton,
+              pressed && styles.pressed,
+            ]}
+          >
+            {importing ? (
+              <ActivityIndicator size="small" color="#e6edf7" />
+            ) : (
+              <Ionicons
+                name="cloud-download-outline"
+                size={18}
+                color="#e6edf7"
+              />
+            )}
+          </Pressable>
+          <Pressable
+            onPress={onExport}
+            disabled={exporting}
+            accessibilityLabel="Export backup"
+            style={({ pressed }) => [
+              styles.iconButton,
+              pressed && styles.pressed,
+            ]}
+          >
+            {exporting ? (
+              <ActivityIndicator size="small" color="#e6edf7" />
+            ) : (
+              <Ionicons name="archive-outline" size={18} color="#e6edf7" />
+            )}
+          </Pressable>
+          <Pressable
+            onPress={() => navigation.navigate("GenusGuide")}
+            style={({ pressed }) => [
+              styles.guideButton,
+              pressed && styles.pressed,
+            ]}
+          >
+            <Ionicons name="book-outline" size={16} color="#0b1220" />
+            <Text style={styles.guideButtonText}>Genera</Text>
+          </Pressable>
+        </View>
       </View>
 
       {loaded && sightings.length === 0 ? (
@@ -216,6 +319,19 @@ const styles = StyleSheet.create({
     color: "#8a9bb8",
     fontSize: 14,
     marginTop: 2,
+  },
+  headerActions: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+  iconButton: {
+    width: 38,
+    height: 38,
+    borderRadius: 8,
+    backgroundColor: "#1d2940",
+    alignItems: "center",
+    justifyContent: "center",
   },
   guideButton: {
     backgroundColor: "#5a86d4",

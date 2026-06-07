@@ -123,6 +123,57 @@ export const initCollection = async (): Promise<void> => {
   await getDb();
 };
 
+/**
+ * Closes the cached connection and clears the promise so the next `getDb()`
+ * opens a fresh handle. The restore flow uses this before overwriting the
+ * SQLite file on disk.
+ */
+export const closeDatabase = async (): Promise<void> => {
+  if (!dbPromise) return;
+  const db = await dbPromise;
+  dbPromise = null;
+  await db.closeAsync();
+};
+
+/**
+ * Rewrites every photo URI in the DB to point at this install's photo dir.
+ * Photo URIs are absolute file:// paths that embed the package name and
+ * install-specific data directory, so a DB restored from another install
+ * carries dangling paths until rehomed here.
+ */
+export const rehomePhotoUris = async (): Promise<void> => {
+  const db = await getDb();
+  const dir = new Directory(Paths.document, PHOTO_DIR);
+  const prefix = dir.uri.endsWith("/") ? dir.uri : `${dir.uri}/`;
+  const basename = (u: string) => {
+    const i = u.lastIndexOf("/");
+    return i >= 0 ? u.substring(i + 1) : u;
+  };
+  await db.withTransactionAsync(async () => {
+    const covers = await db.getAllAsync<{ id: string; photo_uri: string }>(
+      `SELECT id, photo_uri FROM sightings WHERE photo_uri IS NOT NULL`
+    );
+    for (const r of covers) {
+      await db.runAsync(`UPDATE sightings SET photo_uri = ? WHERE id = ?`, [
+        `${prefix}${basename(r.photo_uri)}`,
+        r.id,
+      ]);
+    }
+    const all = await db.getAllAsync<{
+      sighting_id: string;
+      position: number;
+      uri: string;
+    }>(`SELECT sighting_id, position, uri FROM sighting_photos`);
+    for (const r of all) {
+      await db.runAsync(
+        `UPDATE sighting_photos SET uri = ?
+         WHERE sighting_id = ? AND position = ?`,
+        [`${prefix}${basename(r.uri)}`, r.sighting_id, r.position]
+      );
+    }
+  });
+};
+
 const generateId = (): string =>
   `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 
@@ -212,6 +263,23 @@ export const addSighting = async (
     latitude: input.latitude ?? null,
     longitude: input.longitude ?? null,
   };
+};
+
+/**
+ * A consistent byte-image of the entire database, safe to write to a backup.
+ * `serializeAsync` snapshots committed state, so this is correct even in WAL
+ * mode without manually copying the `-wal`/`-shm` sidecar files.
+ */
+export const serializeDatabase = async (): Promise<Uint8Array> => {
+  const db = await getDb();
+  return db.serializeAsync("main");
+};
+
+/** Every photo file the collection has persisted, for inclusion in a backup. */
+export const listPhotoFiles = (): File[] => {
+  const dir = new Directory(Paths.document, PHOTO_DIR);
+  if (!dir.exists) return [];
+  return dir.list().filter((entry): entry is File => entry instanceof File);
 };
 
 /** Set of every collected taxon's key (see taxonKey), for marking the dex. */
