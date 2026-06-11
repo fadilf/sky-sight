@@ -265,13 +265,19 @@ export function CaptureScreen() {
   return (
     <View style={styles.container}>
       <View style={styles.preview} {...pinch.panHandlers}>
-        <CameraView
-          ref={cameraRef}
-          facing={facing}
-          style={StyleSheet.absoluteFill}
-          active={isFocused && !capture && !confirm}
-          zoom={zoom}
-        />
+        {/* Fully unmount the camera while a panel is open. Merely setting
+         * `active={false}` keeps the native camera surface in the tree, and on
+         * Android it composites in its own layer that bleeds through above the
+         * overlay's background — the camera "peeks through" at the top. */}
+        {!capture && !confirm ? (
+          <CameraView
+            ref={cameraRef}
+            facing={facing}
+            style={StyleSheet.absoluteFill}
+            active={isFocused}
+            zoom={zoom}
+          />
+        ) : null}
       </View>
 
       {zoom > 0.005 ? (
