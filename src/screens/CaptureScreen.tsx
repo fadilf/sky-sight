@@ -2,6 +2,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { useIsFocused } from "@react-navigation/native";
 import { CameraView, useCameraPermissions, type CameraType } from "expo-camera";
 import * as ImagePicker from "expo-image-picker";
+import * as MediaLibrary from "expo-media-library";
 import { useRef, useState } from "react";
 import {
   Image,
@@ -31,6 +32,7 @@ import { weather } from "../weather";
 import {
   firstExifLocation,
   medianTimestamp,
+  parseExifLocation,
   parseExifTimestamp,
   type Exif,
 } from "../utils/exif";
@@ -41,6 +43,8 @@ type PendingResult = ClassificationResult | "pending" | { error: string };
 interface Shot {
   uri: string;
   exif?: Exif;
+  /** GPS resolved out-of-band (e.g. via MediaLibrary) when EXIF lacks it. */
+  location?: GeoPoint;
 }
 
 interface PendingConfirm {
@@ -71,6 +75,41 @@ function touchDistance(e: GestureResponderEvent): number | null {
   if (touches.length < 2) return null;
   const [a, b] = touches;
   return Math.hypot(a.pageX - b.pageX, a.pageY - b.pageY);
+}
+
+/**
+ * Resolves embedded GPS for picked assets via MediaLibrary, keyed by assetId.
+ * Android redacts GPS from the picker's own EXIF, but `getAssetInfoAsync`
+ * returns the original location once `ACCESS_MEDIA_LOCATION` is granted.
+ * Best-effort: a denied permission, an asset outside the MediaStore, or one
+ * with no fix simply omits that id from the map.
+ */
+async function resolveAssetLocations(
+  assets: ImagePicker.ImagePickerAsset[]
+): Promise<Map<string, GeoPoint>> {
+  const ids = assets
+    .map((a) => a.assetId)
+    .filter((id): id is string => !!id);
+  const out = new Map<string, GeoPoint>();
+  if (ids.length === 0) return out;
+  const perm = await MediaLibrary.requestPermissionsAsync();
+  if (!perm.granted) return out;
+  await Promise.all(
+    ids.map(async (id) => {
+      try {
+        const info = await MediaLibrary.getAssetInfoAsync(id);
+        if (info.location) {
+          out.set(id, {
+            latitude: info.location.latitude,
+            longitude: info.location.longitude,
+          });
+        }
+      } catch {
+        // Asset not in the MediaStore / transient read error — skip this id.
+      }
+    })
+  );
+  return out;
 }
 
 export function CaptureScreen() {
@@ -163,10 +202,23 @@ export function CaptureScreen() {
       allowsMultipleSelection: true,
       quality: 0.7,
       exif: true,
+      // Android's system photo picker strips GPS from the EXIF it returns and
+      // gives no resolvable asset id. The legacy ACTION_GET_CONTENT path yields
+      // a MediaStore-backed assetId, which we resolve to a location below.
+      legacy: true,
     });
-    if (!result.canceled) {
-      addShots(result.assets.map((a) => ({ uri: a.uri, exif: a.exif })));
-    }
+    if (result.canceled) return;
+    const locationById = await resolveAssetLocations(result.assets);
+    addShots(
+      result.assets.map((a) => ({
+        uri: a.uri,
+        exif: a.exif,
+        location:
+          (a.assetId ? locationById.get(a.assetId) : undefined) ??
+          parseExifLocation(a.exif) ??
+          undefined,
+      }))
+    );
   };
 
   // Step 1: move from the photo tray to the confirm screen, seeding time and
@@ -176,10 +228,15 @@ export function CaptureScreen() {
     const times = shots
       .map((s) => parseExifTimestamp(s.exif))
       .filter((t): t is number => t !== null);
+    // Prefer a location resolved out-of-band (MediaLibrary) over raw EXIF, since
+    // Android only hands us GPS through that path.
+    const resolvedLocation =
+      shots.find((s) => s.location)?.location ??
+      firstExifLocation(shots.map((s) => s.exif));
     setConfirm({
       uris: shots.map((s) => s.uri),
       initialTime: medianTimestamp(times),
-      initialLocation: firstExifLocation(shots.map((s) => s.exif)),
+      initialLocation: resolvedLocation,
     });
   };
 

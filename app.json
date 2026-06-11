@@ -56,6 +56,13 @@
           "locationWhenInUsePermission": "Sky Sight uses your location to tag where a cloud observation was made."
         }
       ],
+      [
+        "expo-media-library",
+        {
+          "photosPermission": "Sky Sight reads where a library photo was taken to tag the observation's location.",
+          "isAccessMediaLocationEnabled": true
+        }
+      ],
       "expo-sqlite",
       "@react-native-community/datetimepicker",
       "expo-font"
