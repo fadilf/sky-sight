@@ -21,6 +21,17 @@ import {
   SightingMarker,
 } from "../components/SightingMarker";
 
+/**
+ * react-native-maps renders through Google Maps on Android, whose native view
+ * throws `IllegalStateException: API key not found` the instant it mounts when
+ * no `com.google.android.geo.API_KEY` is in the manifest — a native crash a JS
+ * error boundary cannot catch. We gate the <MapView> behind this flag so the
+ * tab degrades to a placeholder instead of taking down the whole app. Set both
+ * this env var (so JS knows a key exists) and the manifest meta-data (so Google
+ * Maps can read it) to enable the real map. iOS uses Apple Maps and needs no key.
+ */
+const GOOGLE_MAPS_KEY = process.env.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY?.trim();
+
 /** A sighting that actually carries coordinates, so lat/lng are non-null. */
 type LocatedSighting = Sighting & { latitude: number; longitude: number };
 
@@ -186,6 +197,22 @@ export function MapScreen() {
     []
   );
 
+  // Without a Maps key, mounting <MapView> would crash the app natively, so show
+  // a placeholder instead. The dex still records each sighting's coordinates;
+  // only the on-map view is unavailable until a key is configured.
+  if (!GOOGLE_MAPS_KEY) {
+    return (
+      <View style={[styles.container, styles.center, styles.placeholder]}>
+        <Ionicons name="map-outline" size={48} color="#5a86d4" />
+        <Text style={styles.placeholderTitle}>Map unavailable</Text>
+        <Text style={styles.placeholderBody}>
+          The map needs a Google Maps API key. Add one to enable it — your
+          sightings and their locations are still saved in the Dex.
+        </Text>
+      </View>
+    );
+  }
+
   if (!initialRegion) {
     return (
       <View style={[styles.container, styles.center]}>
@@ -293,6 +320,21 @@ const styles = StyleSheet.create({
   center: {
     alignItems: "center",
     justifyContent: "center",
+  },
+  placeholder: {
+    paddingHorizontal: 32,
+    gap: 12,
+  },
+  placeholderTitle: {
+    color: "#e6edf7",
+    fontSize: 18,
+    fontWeight: "600",
+  },
+  placeholderBody: {
+    color: "#8a9bb8",
+    fontSize: 14,
+    textAlign: "center",
+    lineHeight: 20,
   },
   map: {
     flex: 1,
