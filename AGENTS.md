@@ -2,6 +2,24 @@
 
 A "PokéDex for clouds." Photograph the sky, and a vision model classifies the clouds against the WMO International Cloud Atlas (genus → species → varieties → features). Identifications are collected into a local dex, with each unique taxon acting as a catchable entry.
 
+## 🛑 The user's collection is irreplaceable — never destroy it without explicit consent
+
+The dex lives **only** in app-private storage on the device (`skysight.db` under `Paths.document/SQLite/`, plus the photos under `Paths.document/photos/`). There is no server copy and no automatic cloud backup that can be relied on. If it is erased, it is gone for good. This guide exists because an agent once ran `adb uninstall` to swap a build and silently wiped a real collection.
+
+**The rule:** before taking *any* action that could erase, overwrite, or replace that data, STOP, tell the user plainly what will be destroyed, and get their explicit, specific "yes" first. One clear confirmation is enough — but it must be genuine consent for *this* action, not approval carried over from something else. Never treat a destructive step as a routine detail.
+
+Actions that require this confirmation include (not exhaustively):
+
+- `adb uninstall <pkg>` — wipes the entire app sandbox: database **and** photos.
+- `adb install` of a differently-signed APK over an existing one (forces an uninstall-first; the data goes with it).
+- `restoreBackup`, or anything that overwrites `skysight.db` / clears `Paths.document/photos/`.
+- `pm clear`, factory-reset-style commands, or deleting the SQLite/photos directories directly.
+- Re-signing, key changes, or `applicationId` changes that orphan the installed app's data.
+
+**Before any of the above, offer to back up first.** The app has a built-in export (`shareBackup` in `src/storage/backup.ts`, surfaced as the export control on the Dex screen) that bundles the DB + photos into a shareable zip. If a build swap is unavoidable, walk the user through exporting a backup, confirm they have the zip saved **off-device**, and only then proceed. Reinstalling and importing that zip is the only reliable recovery path.
+
+If you are ever unsure whether an action touches the collection, assume it does and ask.
+
 ## ⚠️ Expo has changed — read the versioned docs first
 
 Before writing any Expo/React Native code, consult the exact SDK 54 docs at
