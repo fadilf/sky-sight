@@ -1,62 +1,40 @@
 import { taxonomy, validateObservation } from "../taxonomy";
 import type {
   Candidate,
-  ClassificationResult,
   Classifier,
   ClassifierInput,
+  Detection,
+  SceneAnalysis,
+  VariantCluster,
 } from "./types";
 
 /**
- * Deterministic stub classifier. Returns plausible candidates without calling
- * any model — useful for building UI and collection flows before the real
- * vision pipeline is wired up. Seeded by photo URI so the same photo always
- * resolves to the same result during dev.
+ * Deterministic stub classifier. Returns plausible variant clusters with fake
+ * bounding boxes without calling any model — useful for building the multi-cloud
+ * UI offline. Seeded by photo URI so the same photos always resolve identically.
  */
 export class StubClassifier implements Classifier {
-  readonly version = "stub-0.1.0";
+  readonly version = "stub-0.2.0";
 
-  async classify(input: ClassifierInput): Promise<ClassificationResult> {
+  async classify(input: ClassifierInput): Promise<SceneAnalysis> {
     const start = Date.now();
+    const numImages = input.photoUris.length;
     const seed = hashString(input.photoUris[0] ?? "");
-    const genus = taxonomy.genera[seed % taxonomy.genera.length];
 
-    const speciesCandidates = taxonomy.species.filter((s) =>
-      s.applies_to_genera.includes(genus.id)
-    );
-    const varietyCandidates = taxonomy.varieties.filter((v) =>
-      v.applies_to_genera.includes(genus.id)
-    );
+    // Two clusters seeded off different genera, each boxed in every photo so the
+    // detail/result overlays have something to draw.
+    const clusters = [
+      buildCluster("A", seed, 0.86, boxesFor(numImages, 0.08, 0.12)),
+      buildCluster("B", seed + 7, 0.74, boxesFor(numImages, 0.55, 0.5)),
+    ].filter((c): c is VariantCluster => c !== null);
 
-    const candidates: Candidate[] = [
-      buildCandidate(
-        genus.id,
-        speciesCandidates.slice(0, 1).map((s) => s.id),
-        varietyCandidates.slice(0, 1).map((v) => v.id),
-        0.78
-      ),
-      buildCandidate(
-        genus.id,
-        speciesCandidates.slice(1, 2).map((s) => s.id),
-        [],
-        0.14
-      ),
-      buildCandidate(
-        taxonomy.genera[(seed + 1) % taxonomy.genera.length].id,
-        [],
-        [],
-        0.08
-      ),
-    ].filter((c) => validateObservation(c.observation).length === 0);
-
-    // shapeResemblance is required, so always emit a deterministic phrase.
-    const shapeResemblance = SHAPE_PHRASES[seed % SHAPE_PHRASES.length];
+    clusters.sort((a, b) => b.guesses[0].confidence - a.guesses[0].confidence);
 
     return {
-      candidates,
-      bestGuess: candidates[0],
+      clusters,
       modelVersion: this.version,
       durationMs: Date.now() - start,
-      shapeResemblance,
+      shapeResemblance: SHAPE_PHRASES[seed % SHAPE_PHRASES.length],
     };
   }
 }
@@ -70,19 +48,47 @@ const SHAPE_PHRASES = [
   "a tortoise carrying the moon",
 ];
 
-const buildCandidate = (
+/** A box in each photo, nudged per image so multi-photo scenes look distinct. */
+const boxesFor = (numImages: number, x: number, y: number): Detection[] =>
+  Array.from({ length: Math.max(numImages, 1) }, (_, i) => ({
+    photoIndex: i,
+    box: { x: clamp01(x + i * 0.04), y, w: 0.34, h: 0.3 },
+  }));
+
+const clamp01 = (n: number): number => Math.min(1, Math.max(0, n));
+
+function buildCluster(
+  letter: string,
+  seed: number,
+  topConfidence: number,
+  detections: Detection[]
+): VariantCluster | null {
+  const genus = taxonomy.genera[seed % taxonomy.genera.length];
+  const species = taxonomy.species
+    .filter((s) => s.applies_to_genera.includes(genus.id))
+    .slice(0, 1)
+    .map((s) => s.id);
+  const varieties = taxonomy.varieties
+    .filter((v) => v.applies_to_genera.includes(genus.id))
+    .slice(0, 1)
+    .map((v) => v.id);
+
+  const guesses = [
+    buildGuess(genus.id, species, varieties, topConfidence),
+    buildGuess(genus.id, species, [], Math.max(0.7, topConfidence - 0.09)),
+  ].filter((c) => validateObservation(c.observation).length === 0);
+
+  if (guesses.length === 0) return null;
+  return { letter, detections, guesses };
+}
+
+const buildGuess = (
   genus: string,
   species: string[],
   varieties: string[],
   confidence: number
 ): Candidate => ({
-  observation: {
-    genus,
-    species,
-    varieties,
-    features: [],
-    accessories: [],
-  },
+  observation: { genus, species, varieties, features: [], accessories: [] },
   confidence,
   reasoning: "Stub classifier — UI placeholder, not a real prediction.",
 });

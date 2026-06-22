@@ -1,5 +1,6 @@
 import { Directory, File, Paths } from "expo-file-system";
 import * as SQLite from "expo-sqlite";
+import type { Candidate, Detection } from "../classification/types";
 import { observationToTaxa } from "../taxonomy";
 import type { Observation, TaxonKind } from "../taxonomy/types";
 
@@ -12,20 +13,35 @@ export interface Sighting {
   /** When the sky was observed, if confirmed by the user. Null falls back to createdAt for display. */
   observedAt: number | null;
   photoUri: string | null;
+  /** The accepted (top) guess. Mirrors guesses[0] for legacy/read convenience. */
   observation: Observation;
   confidence: number;
   reasoning: string | null;
+  /**
+   * All ranked guesses kept for this variant (top guess first, matches
+   * `observation`). Legacy rows recorded before multi-guess support resolve to a
+   * single-element array derived from `observation`/`confidence`/`reasoning`.
+   */
+  guesses: Candidate[];
   modelVersion: string | null;
   latitude: number | null;
   longitude: number | null;
 }
 
 export interface AddSightingInput {
+  /** The accepted (top) guess; written to the primary columns + the dex taxa. */
   observation: Observation;
   /** All photos taken for this sighting. The first becomes the cover thumbnail. */
   photoUris?: string[];
   confidence: number;
   reasoning?: string;
+  /**
+   * The full ranked guess list for this variant (should lead with `observation`).
+   * When omitted, a single guess is synthesized from `observation`.
+   */
+  guesses?: Candidate[];
+  /** Bounding boxes for this variant, indexed against `photoUris` positions. */
+  detections?: Detection[];
   modelVersion?: string;
   /** User-confirmed time of observation (epoch ms). Optional. */
   observedAt?: number;
@@ -50,6 +66,8 @@ interface SightingRow {
   accessories: string;
   confidence: number;
   reasoning: string | null;
+  /** JSON-encoded Candidate[] (all ranked guesses). Null on legacy rows. */
+  candidates: string | null;
   model_version: string | null;
   latitude: number | null;
   longitude: number | null;
@@ -76,10 +94,22 @@ const getDb = (): Promise<SQLite.SQLiteDatabase> => {
           accessories TEXT NOT NULL,
           confidence REAL NOT NULL,
           reasoning TEXT,
+          candidates TEXT,
           model_version TEXT,
           latitude REAL,
           longitude REAL
         );
+        CREATE TABLE IF NOT EXISTS sighting_boxes (
+          sighting_id TEXT NOT NULL,
+          photo_position INTEGER NOT NULL,
+          x REAL NOT NULL,
+          y REAL NOT NULL,
+          w REAL NOT NULL,
+          h REAL NOT NULL,
+          FOREIGN KEY (sighting_id) REFERENCES sightings(id) ON DELETE CASCADE
+        );
+        CREATE INDEX IF NOT EXISTS idx_sighting_boxes
+          ON sighting_boxes(sighting_id);
         CREATE TABLE IF NOT EXISTS sighting_taxa (
           sighting_id TEXT NOT NULL,
           kind TEXT NOT NULL,
@@ -115,6 +145,9 @@ const migrate = async (db: SQLite.SQLiteDatabase): Promise<void> => {
   const has = (name: string) => columns.some((c) => c.name === name);
   if (!has("observed_at")) {
     await db.execAsync(`ALTER TABLE sightings ADD COLUMN observed_at INTEGER`);
+  }
+  if (!has("candidates")) {
+    await db.execAsync(`ALTER TABLE sightings ADD COLUMN candidates TEXT`);
   }
 };
 
@@ -210,14 +243,30 @@ export const addSighting = async (
     .filter((u): u is string => u !== null);
   const photoUri = persistedUris[0] ?? null;
   const obs = input.observation;
+  // Always store at least the accepted guess, so `guesses` is never empty.
+  const guesses: Candidate[] =
+    input.guesses && input.guesses.length > 0
+      ? input.guesses
+      : [
+          {
+            observation: obs,
+            confidence: input.confidence,
+            reasoning: input.reasoning,
+          },
+        ];
+  // Drop boxes that point past the photos we actually persisted (a failed copy
+  // shifts nothing — positions still line up with persistedUris indices).
+  const detections = (input.detections ?? []).filter(
+    (d) => d.photoIndex >= 0 && d.photoIndex < persistedUris.length
+  );
 
   await db.withTransactionAsync(async () => {
     await db.runAsync(
       `INSERT INTO sightings
         (id, created_at, observed_at, photo_uri, genus, species, varieties,
-         features, accessories, confidence, reasoning, model_version,
-         latitude, longitude)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         features, accessories, confidence, reasoning, candidates,
+         model_version, latitude, longitude)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         id,
         createdAt,
@@ -230,6 +279,7 @@ export const addSighting = async (
         JSON.stringify(obs.accessories),
         input.confidence,
         input.reasoning ?? null,
+        JSON.stringify(guesses),
         input.modelVersion ?? null,
         input.latitude ?? null,
         input.longitude ?? null,
@@ -249,6 +299,13 @@ export const addSighting = async (
         [id, i, persistedUris[i]]
       );
     }
+    for (const d of detections) {
+      await db.runAsync(
+        `INSERT INTO sighting_boxes (sighting_id, photo_position, x, y, w, h)
+         VALUES (?, ?, ?, ?, ?, ?)`,
+        [id, d.photoIndex, d.box.x, d.box.y, d.box.w, d.box.h]
+      );
+    }
   });
 
   return {
@@ -259,6 +316,7 @@ export const addSighting = async (
     observation: obs,
     confidence: input.confidence,
     reasoning: input.reasoning ?? null,
+    guesses,
     modelVersion: input.modelVersion ?? null,
     latitude: input.latitude ?? null,
     longitude: input.longitude ?? null,
@@ -305,24 +363,52 @@ export const getStats = async (): Promise<CollectionStats> => {
   };
 };
 
-const rowToSighting = (r: SightingRow): Sighting => ({
-  id: r.id,
-  createdAt: r.created_at,
-  observedAt: r.observed_at,
-  photoUri: r.photo_uri,
-  observation: {
+const rowToSighting = (r: SightingRow): Sighting => {
+  const observation: Observation = {
     genus: r.genus,
     species: JSON.parse(r.species),
     varieties: JSON.parse(r.varieties),
     features: JSON.parse(r.features),
     accessories: JSON.parse(r.accessories),
-  },
-  confidence: r.confidence,
-  reasoning: r.reasoning,
-  modelVersion: r.model_version,
-  latitude: r.latitude,
-  longitude: r.longitude,
-});
+  };
+  return {
+    id: r.id,
+    createdAt: r.created_at,
+    observedAt: r.observed_at,
+    photoUri: r.photo_uri,
+    observation,
+    confidence: r.confidence,
+    reasoning: r.reasoning,
+    guesses: parseGuesses(r.candidates, observation, r.confidence, r.reasoning),
+    modelVersion: r.model_version,
+    latitude: r.latitude,
+    longitude: r.longitude,
+  };
+};
+
+/**
+ * The stored guess list, or a single guess synthesized from the primary columns
+ * for legacy rows (recorded before the `candidates` column existed). Malformed
+ * JSON falls back the same way rather than throwing on read.
+ */
+const parseGuesses = (
+  candidates: string | null,
+  observation: Observation,
+  confidence: number,
+  reasoning: string | null
+): Candidate[] => {
+  if (candidates) {
+    try {
+      const parsed = JSON.parse(candidates) as Candidate[];
+      if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+    } catch {
+      // fall through to the synthesized single guess
+    }
+  }
+  return [
+    { observation, confidence, reasoning: reasoning ?? undefined },
+  ];
+};
 
 export const getSightings = async (): Promise<Sighting[]> => {
   const db = await getDb();
@@ -374,4 +460,29 @@ export const getSightingPhotos = async (id: string): Promise<string[]> => {
     [id]
   );
   return cover?.photo_uri ? [cover.photo_uri] : [];
+};
+
+/**
+ * Bounding boxes for a sighting, keyed by the photo position they fall on (the
+ * same positions getSightingPhotos returns). Empty for legacy sightings that
+ * predate box storage.
+ */
+export const getSightingDetections = async (
+  id: string
+): Promise<Detection[]> => {
+  const db = await getDb();
+  const rows = await db.getAllAsync<{
+    photo_position: number;
+    x: number;
+    y: number;
+    w: number;
+    h: number;
+  }>(
+    `SELECT photo_position, x, y, w, h FROM sighting_boxes WHERE sighting_id = ?`,
+    [id]
+  );
+  return rows.map((r) => ({
+    photoIndex: r.photo_position,
+    box: { x: r.x, y: r.y, w: r.w, h: r.h },
+  }));
 };

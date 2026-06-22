@@ -2,20 +2,20 @@ import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect } from "@react-navigation/native";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import * as DocumentPicker from "expo-document-picker";
-import { useCallback, useState } from "react";
+import { Image } from "expo-image";
+import { useCallback, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
-  Image,
+  FlatList,
   Pressable,
-  ScrollView,
   StyleSheet,
   Text,
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { DexStackParamList } from "../navigation/types";
-import { getGenus, getSpecial } from "../taxonomy";
+import { formatObservation } from "../taxonomy";
 import { getSightings, type Sighting } from "../storage/collection";
 import { restoreBackup, shareBackup } from "../storage/backup";
 import { formatRelativeTime } from "../utils/time";
@@ -109,7 +109,11 @@ export function DexGalleryScreen({ navigation }: Props) {
     }, [])
   );
 
-  const [hero, ...rest] = sightings;
+  const hero = sightings[0];
+  // Group the non-hero sightings into bento rows once per data change, so the
+  // FlatList can virtualize by row (off-screen rows unmount) while keeping the
+  // tall/tall · full · short/short layout.
+  const rows = useMemo(() => buildRows(sightings.slice(1)), [sightings]);
 
   return (
     <View style={styles.container}>
@@ -175,39 +179,37 @@ export function DexGalleryScreen({ navigation }: Props) {
           </Text>
         </View>
       ) : (
-        <ScrollView contentContainerStyle={styles.scroll}>
-          {hero ? (
-            <HeroCard
-              sighting={hero}
-              onPress={() =>
-                navigation.navigate("SightingDetail", { sightingId: hero.id })
+        <FlatList
+          data={rows}
+          keyExtractor={(row) => row.key}
+          renderItem={({ item }) => (
+            <GridRow
+              row={item}
+              onPressItem={(id) =>
+                navigation.navigate("SightingDetail", { sightingId: id })
               }
             />
-          ) : null}
-          <View style={styles.grid}>
-            {rest.map((s, i) => (
-              <GridCard
-                key={s.id}
-                sighting={s}
-                index={i}
+          )}
+          ListHeaderComponent={
+            hero ? (
+              <HeroCard
+                sighting={hero}
                 onPress={() =>
-                  navigation.navigate("SightingDetail", { sightingId: s.id })
+                  navigation.navigate("SightingDetail", { sightingId: hero.id })
                 }
               />
-            ))}
-          </View>
-        </ScrollView>
+            ) : null
+          }
+          contentContainerStyle={styles.scroll}
+          showsVerticalScrollIndicator={false}
+          removeClippedSubviews
+          initialNumToRender={6}
+          maxToRenderPerBatch={6}
+          windowSize={7}
+        />
       )}
     </View>
   );
-}
-
-/** Short label for the cloud type — genus or special-cloud name. */
-function typeLabel(sighting: Sighting): string {
-  const genus = getGenus(sighting.observation.genus);
-  if (genus) return genus.name;
-  const special = getSpecial(sighting.observation.genus);
-  return special?.name ?? sighting.observation.genus;
 }
 
 function HeroCard({
@@ -263,13 +265,63 @@ function GridCard({
   );
 }
 
+/** A bento row: one full-width card, or a side-by-side pair. `index` is the
+ * card's position in the non-hero list, so GridCard derives the same variant
+ * (tall/full/short) it did under the old flex-wrap grid. */
+interface GridRowData {
+  key: string;
+  items: { sighting: Sighting; index: number }[];
+}
+
+/**
+ * Chunks the non-hero sightings into bento rows following the repeating
+ * tall·tall / full / short·short pattern: full tiles get their own row, tall and
+ * short tiles pair up. A trailing odd tile renders alone (left-aligned), same as
+ * the previous flex-wrap behavior.
+ */
+function buildRows(items: Sighting[]): GridRowData[] {
+  const rows: GridRowData[] = [];
+  let i = 0;
+  while (i < items.length) {
+    const variant = GRID_VARIANTS[i % GRID_VARIANTS.length];
+    const row = [{ sighting: items[i], index: i }];
+    if (variant !== "full" && i + 1 < items.length) {
+      row.push({ sighting: items[i + 1], index: i + 1 });
+    }
+    rows.push({ key: items[i].id, items: row });
+    i += row.length;
+  }
+  return rows;
+}
+
+function GridRow({
+  row,
+  onPressItem,
+}: {
+  row: GridRowData;
+  onPressItem: (id: string) => void;
+}) {
+  return (
+    <View style={styles.row}>
+      {row.items.map(({ sighting, index }) => (
+        <GridCard
+          key={sighting.id}
+          sighting={sighting}
+          index={index}
+          onPress={() => onPressItem(sighting.id)}
+        />
+      ))}
+    </View>
+  );
+}
+
 /** Bottom-of-card overlay: a cloud-type pill and a time-ago pill. */
 function Pills({ sighting }: { sighting: Sighting }) {
   return (
     <View style={styles.pillRow}>
       <View style={styles.pill}>
-        <Text style={styles.pillText} numberOfLines={1}>
-          {typeLabel(sighting)}
+        <Text style={styles.pillText} numberOfLines={2}>
+          {formatObservation(sighting.observation)}
         </Text>
       </View>
       <View style={styles.pill}>
@@ -289,7 +341,19 @@ function Thumbnail({
   style: object;
 }) {
   if (uri) {
-    return <Image source={{ uri }} style={style} resizeMode="cover" />;
+    // expo-image: downsamples full-resolution photos and caches decoded bitmaps,
+    // so a gallery of many large originals scrolls smoothly. RN's <Image> decoded
+    // every full-res frame and janked the Dex once the collection grew.
+    return (
+      <Image
+        source={{ uri }}
+        style={style}
+        contentFit="cover"
+        recyclingKey={uri}
+        cachePolicy="memory-disk"
+        transition={120}
+      />
+    );
   }
   return (
     <View style={[style, styles.placeholder]}>
@@ -354,9 +418,8 @@ const styles = StyleSheet.create({
     padding: 16,
     paddingBottom: 32,
   },
-  grid: {
+  row: {
     flexDirection: "row",
-    flexWrap: "wrap",
     justifyContent: "space-between",
   },
   card: {

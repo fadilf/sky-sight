@@ -10,8 +10,10 @@ import {
   serializeDatabase,
 } from "./collection";
 
-/** Bumped if the archive layout ever changes, so a restorer can branch on it. */
-const BACKUP_FORMAT_VERSION = 1;
+// v2 adds per-variant guess lists (the `candidates` column) and the
+// `sighting_boxes` table to the DB snapshot. The archive layout is unchanged, so
+// a v1 backup still restores cleanly — the new column/table are added by migrate().
+const BACKUP_FORMAT_VERSION = 2;
 
 const DB_NAME = "skysight.db";
 const PHOTO_DIR = "photos";

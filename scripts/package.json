@@ -1,0 +1,14 @@
+{
+  "name": "sky-sight-scripts",
+  "private": true,
+  "type": "module",
+  "description": "One-off maintenance scripts (run outside the app).",
+  "scripts": {
+    "migrate-backup": "tsx migrate-backup.ts"
+  },
+  "devDependencies": {
+    "@types/better-sqlite3": "^7.6.11",
+    "better-sqlite3": "^11.8.1",
+    "tsx": "^4.19.2"
+  }
+}

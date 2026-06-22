@@ -1,45 +1,32 @@
 import { File } from "expo-file-system";
 import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
 import OpenAI from "openai";
-import { validateObservation } from "../taxonomy";
-import type { Observation } from "../taxonomy/types";
+import {
+  buildClusters,
+  extractShapeResemblance,
+  parseJsonObject,
+} from "./parse";
 import { buildSystemPrompt, formatWeatherContext } from "./prompts";
 import type {
-  Candidate,
-  ClassificationResult,
   Classifier,
   ClassifierInput,
+  SceneAnalysis,
+  VariantCluster,
 } from "./types";
 
 const OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1";
 const MAX_LONG_EDGE_PX = 1280;
 const JPEG_QUALITY = 0.85;
-// Headroom so the JSON object isn't cut off mid-candidate (the old 2048 could
-// truncate a 3-candidate reply, yielding unparseable output → finish_reason
-// "length"). Surfaced in errors and used to decide retriability.
-const MAX_TOKENS = 4096;
+// Headroom so the JSON object isn't cut off mid-cluster. Multi-cloud scenes with
+// boxes + 3 guesses each are larger than the old single-prediction reply, so
+// give the model room before finish_reason "length" truncates it.
+const MAX_TOKENS = 6144;
 const MAX_ATTEMPTS = 3;
-// shapeResemblance is a required field; if the model omits it despite the
-// prompt, fall back to a neutral phrase rather than dropping the contract.
-const SHAPE_RESEMBLANCE_FALLBACK = "a wisp still deciding what to become";
 
 /** Marks failures worth retrying (transient/truncated/unparseable), vs. hard errors. */
 class RetriableError extends Error {}
 
-interface RawCandidate {
-  genus: string;
-  species: string[];
-  varieties: string[];
-  features: string[];
-  accessories: string[];
-  confidence: number;
-  reasoning: string;
-}
-
-interface RawResponse {
-  candidates?: RawCandidate[];
-  shape_resemblance?: string | null;
-}
+type ImageBlock = { type: "image_url"; image_url: { url: string } };
 
 export class VlmClassifier implements Classifier {
   readonly version: string;
@@ -48,7 +35,7 @@ export class VlmClassifier implements Classifier {
 
   constructor(apiKey: string, model: string, baseURL: string = OPENROUTER_BASE_URL) {
     this.model = model;
-    this.version = `vlm-${model}-0.2.0`;
+    this.version = `vlm-${model}-0.3.0`;
     this.client = new OpenAI({
       apiKey,
       baseURL,
@@ -61,7 +48,7 @@ export class VlmClassifier implements Classifier {
     });
   }
 
-  async classify(input: ClassifierInput): Promise<ClassificationResult> {
+  async classify(input: ClassifierInput): Promise<SceneAnalysis> {
     const start = Date.now();
     if (input.photoUris.length === 0) {
       throw new Error("classify() requires at least one photo.");
@@ -69,36 +56,33 @@ export class VlmClassifier implements Classifier {
     const base64Images = await Promise.all(
       input.photoUris.map(loadImageAsBase64)
     );
-
-    const imageBlocks = base64Images.map((b64) => ({
-      type: "image_url" as const,
+    const imageBlocks: ImageBlock[] = base64Images.map((b64) => ({
+      type: "image_url",
       image_url: { url: `data:image/jpeg;base64,${b64}` },
     }));
 
     const baseInstruction =
       input.photoUris.length === 1
-        ? "Identify the clouds in this photo. Return up to 3 candidates ranked by confidence, as a JSON object conforming to the output format."
-        : `These ${input.photoUris.length} photos are different angles/exposures of the SAME sky scene. Fuse them into a single assessment — do not classify them separately. Return up to 3 candidates ranked by confidence, as a JSON object conforming to the output format.`;
+        ? "Detect every distinct cloud in this photo, box each one, and identify each as a JSON object conforming to the output format."
+        : `These ${input.photoUris.length} photos are different angles/exposures of the SAME sky scene. Detect and box the clouds in each photo, cluster matching cloud types across the photos with shared letters, and identify each cluster. Return a JSON object conforming to the output format.`;
     const instruction = baseInstruction + formatWeatherContext(input.context);
     if (__DEV__ && input.context) {
       console.log("[classifier] weather priors:", input.context);
     }
 
     // Retry transient failures (network/5xx/429), truncated output, and
-    // unparseable JSON — the model occasionally cuts a reply short. A genuine
-    // taxonomy rejection (no valid candidates) is NOT retried; that's a real
-    // answer about the photo, not a fluke.
+    // unparseable JSON. An empty-but-valid response (a sky with nothing
+    // confidently identifiable) is a real answer and is NOT retried.
     let lastError: unknown;
     for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
       try {
-        const { candidates, shapeResemblance } = await this.requestCandidates(
+        const { clusters, shapeResemblance } = await this.requestScene(
           imageBlocks,
-          instruction
+          instruction,
+          input.photoUris.length
         );
-        candidates.sort((a, b) => b.confidence - a.confidence);
         return {
-          candidates,
-          bestGuess: candidates[0],
+          clusters,
           modelVersion: this.version,
           durationMs: Date.now() - start,
           shapeResemblance,
@@ -118,11 +102,12 @@ export class VlmClassifier implements Classifier {
     throw lastError; // unreachable: loop either returns or throws
   }
 
-  /** One model call → validated candidates. Throws RetriableError on flaky output. */
-  private async requestCandidates(
-    imageBlocks: { type: "image_url"; image_url: { url: string } }[],
-    instruction: string
-  ): Promise<{ candidates: Candidate[]; shapeResemblance: string }> {
+  /** One model call → validated clusters. Throws RetriableError on flaky output. */
+  private async requestScene(
+    imageBlocks: ImageBlock[],
+    instruction: string,
+    numImages: number
+  ): Promise<{ clusters: VariantCluster[]; shapeResemblance: string }> {
     const response = await this.client.chat.completions.create({
       model: this.model,
       max_tokens: MAX_TOKENS,
@@ -145,7 +130,7 @@ export class VlmClassifier implements Classifier {
       );
     }
 
-    let parsed: RawResponse;
+    let parsed;
     try {
       parsed = parseJsonObject(text);
     } catch {
@@ -158,42 +143,9 @@ export class VlmClassifier implements Classifier {
       );
     }
 
-    const candidates: Candidate[] = [];
-    for (const c of parsed.candidates ?? []) {
-      const observation: Observation = {
-        genus: c.genus,
-        species: c.species ?? [],
-        varieties: c.varieties ?? [],
-        features: c.features ?? [],
-        accessories: c.accessories ?? [],
-      };
-      const problems = validateObservation(observation);
-      if (problems.length === 0) {
-        candidates.push({
-          observation,
-          confidence: c.confidence,
-          reasoning: c.reasoning,
-        });
-      } else if (__DEV__) {
-        console.warn(
-          "Dropping classifier candidate that failed taxonomy validation:",
-          { observation, problems }
-        );
-      }
-    }
-
-    if (candidates.length === 0) {
-      // Not retriable: the JSON parsed fine, the taxonomy just rejected it all.
-      throw new Error(
-        "Classifier returned no valid candidates — all combinations rejected by the WMO taxonomy."
-      );
-    }
-    const raw = parsed.shape_resemblance;
-    const shapeResemblance =
-      typeof raw === "string" && raw.trim().length > 0
-        ? raw.trim()
-        : SHAPE_RESEMBLANCE_FALLBACK;
-    return { candidates, shapeResemblance };
+    const clusters = buildClusters(parsed, numImages);
+    const shapeResemblance = extractShapeResemblance(parsed);
+    return { clusters, shapeResemblance };
   }
 }
 
@@ -208,32 +160,6 @@ function isRetriable(e: unknown): boolean {
   // SDK network/timeout errors carry no HTTP status.
   const name = (e as { name?: string })?.name ?? "";
   return /Connection|Timeout|Fetch/i.test(name);
-}
-
-/**
- * Parse the model's JSON object, tolerating two common deviations: a ```json
- * fence wrapper, and trailing prose after the object. Throws if no complete
- * object is present (e.g. truncated mid-reply) — caller treats that as retriable.
- */
-function parseJsonObject(text: string): RawResponse {
-  const stripped = stripCodeFences(text);
-  try {
-    return JSON.parse(stripped);
-  } catch {
-    const first = stripped.indexOf("{");
-    const last = stripped.lastIndexOf("}");
-    if (first !== -1 && last > first) {
-      return JSON.parse(stripped.slice(first, last + 1));
-    }
-    throw new Error("no complete JSON object found");
-  }
-}
-
-/** Some models wrap JSON in ```json fences despite json_object mode; strip them. */
-function stripCodeFences(text: string): string {
-  const trimmed = text.trim();
-  const fenced = trimmed.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/);
-  return fenced ? fenced[1] : trimmed;
 }
 
 async function loadImageAsBase64(uri: string): Promise<string> {

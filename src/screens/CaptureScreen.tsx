@@ -17,9 +17,9 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { classifier } from "../classification";
 import type {
-  Candidate,
-  ClassificationResult,
   GeoPoint,
+  SceneAnalysis,
+  VariantCluster,
   WeatherContext,
 } from "../classification/types";
 import {
@@ -37,7 +37,7 @@ import {
   type Exif,
 } from "../utils/exif";
 
-type PendingResult = ClassificationResult | "pending" | { error: string };
+type PendingResult = SceneAnalysis | "pending" | { error: string };
 
 /** A captured/picked photo plus whatever EXIF the source attached. */
 interface Shot {
@@ -120,6 +120,9 @@ export function CaptureScreen() {
   const [shots, setShots] = useState<Shot[]>([]);
   const [confirm, setConfirm] = useState<PendingConfirm | null>(null);
   const [capture, setCapture] = useState<ActiveCapture | null>(null);
+  // Cluster letters already saved from the current result, so several variants
+  // can be added from one scene and each card reflects its done state.
+  const [added, setAdded] = useState<Set<string>>(new Set());
   const cameraRef = useRef<CameraView | null>(null);
 
   // Pinch-to-zoom. `zoom` is expo-camera's normalized 0–1 (percentage of the
@@ -246,6 +249,7 @@ export function CaptureScreen() {
     if (!pending) return;
     const uris = pending.uris;
     setConfirm(null);
+    setAdded(new Set());
     setCapture({ uris, observedAt, location, result: "pending" });
     try {
       // Fetch weather priors when we have a location; failure to do so must not
@@ -295,27 +299,39 @@ export function CaptureScreen() {
     }
   };
 
-  const handleAddToDex = async (candidate: Candidate) => {
+  // Add one detected variant to the dex. The panel stays open so several
+  // variants from the same scene can be collected; `added` tracks which.
+  const handleAddVariant = async (cluster: VariantCluster) => {
     const current = capture;
+    const top = cluster.guesses[0];
+    if (!top) return;
     const modelVersion =
       current && typeof current.result === "object" && "modelVersion" in current.result
         ? current.result.modelVersion
         : undefined;
     try {
       await addSighting({
-        observation: candidate.observation,
+        observation: top.observation,
         photoUris: current?.uris,
-        confidence: candidate.confidence,
-        reasoning: candidate.reasoning,
+        confidence: top.confidence,
+        reasoning: top.reasoning,
+        guesses: cluster.guesses,
+        detections: cluster.detections,
         modelVersion,
         observedAt: current?.observedAt,
         latitude: current?.location?.latitude,
         longitude: current?.location?.longitude,
       });
+      setAdded((prev) => new Set(prev).add(cluster.letter));
     } catch (e) {
       if (__DEV__) console.warn("[capture] Failed to save sighting:", e);
     }
+  };
+
+  // Close the result panel and reset the capture tray for the next scene.
+  const dismissCapture = () => {
     setCapture(null);
+    setAdded(new Set());
     setShots([]);
   };
 
@@ -442,8 +458,9 @@ export function CaptureScreen() {
           result={capture.result}
           context={capture.context}
           collectedKeys={capture.collectedKeys}
-          onAddToDex={handleAddToDex}
-          onDiscard={() => setCapture(null)}
+          addedLetters={added}
+          onAddVariant={handleAddVariant}
+          onDiscard={dismissCapture}
         />
       ) : null}
     </View>

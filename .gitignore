@@ -42,3 +42,12 @@ yarn-error.*
 /android
 
 .entourage/
+
+# build / run logs
+*-build.log
+*-release.log
+expo-start.log
+scripts/migrate.log
+
+# backups — the irreplaceable dex collection; keep these off-repo
+*.zip

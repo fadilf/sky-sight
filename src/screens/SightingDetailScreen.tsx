@@ -2,7 +2,6 @@ import { Ionicons } from "@expo/vector-icons";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { useEffect, useState } from "react";
 import {
-  Image,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
   Pressable,
@@ -12,12 +11,15 @@ import {
   useWindowDimensions,
   View,
 } from "react-native";
+import type { Detection } from "../classification/types";
+import { BoxedImage } from "../components/BoxedImage";
 import { Drawer } from "../components/Drawer";
 import { LocationMap } from "../components/LocationMap";
 import { ZoomableImageViewer } from "../components/ZoomableImageViewer";
 import type { DexStackParamList } from "../navigation/types";
 import {
   getSightingById,
+  getSightingDetections,
   getSightingPhotos,
   type Sighting,
 } from "../storage/collection";
@@ -85,6 +87,7 @@ export function SightingDetailScreen({ route }: Props) {
   const { width } = useWindowDimensions();
   const [sighting, setSighting] = useState<Sighting | null>(null);
   const [photos, setPhotos] = useState<string[]>([]);
+  const [detections, setDetections] = useState<Detection[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [pageIndex, setPageIndex] = useState(0);
   const [zoomUri, setZoomUri] = useState<string | null>(null);
@@ -93,13 +96,15 @@ export function SightingDetailScreen({ route }: Props) {
     let active = true;
     (async () => {
       try {
-        const [s, p] = await Promise.all([
+        const [s, p, d] = await Promise.all([
           getSightingById(sightingId),
           getSightingPhotos(sightingId),
+          getSightingDetections(sightingId),
         ]);
         if (active) {
           setSighting(s);
           setPhotos(p);
+          setDetections(d);
         }
       } catch (e) {
         if (__DEV__) console.warn("[detail] Failed to load sighting:", e);
@@ -144,11 +149,15 @@ export function SightingDetailScreen({ route }: Props) {
             showsHorizontalScrollIndicator={false}
             onMomentumScrollEnd={onScroll}
           >
-            {photos.map((uri) => (
+            {photos.map((uri, i) => (
               <Pressable key={uri} onPress={() => setZoomUri(uri)}>
-                <Image
-                  source={{ uri }}
-                  style={{ width, height: width }}
+                <BoxedImage
+                  uri={uri}
+                  boxes={detections
+                    .filter((d) => d.photoIndex === i)
+                    .map((d) => d.box)}
+                  width={width}
+                  height={width}
                   resizeMode="cover"
                 />
               </Pressable>
@@ -218,6 +227,21 @@ export function SightingDetailScreen({ route }: Props) {
             <ComponentItem key={`${c.kind}:${c.id}`} info={c} index={i} />
           ))}
         </Drawer>
+
+        {sighting.guesses.length > 1 ? (
+          <Drawer title="Other guesses">
+            {sighting.guesses.slice(1).map((g, i) => (
+              <View key={i} style={styles.guessRow}>
+                <Text style={styles.guessName}>
+                  {formatObservation(g.observation)}
+                </Text>
+                <Text style={styles.guessConfidence}>
+                  {Math.round(g.confidence * 100)}%
+                </Text>
+              </View>
+            ))}
+          </Drawer>
+        ) : null}
 
         <Drawer title="Location">
           <LocationMap
@@ -413,4 +437,24 @@ const styles = StyleSheet.create({
     marginTop: 20,
     textAlign: "center",
   },
+  guessRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    paddingVertical: 8,
+    borderBottomWidth: 1,
+    borderColor: "#1d2940",
+  },
+  guessName: {
+    color: "#c1cbdd",
+    fontSize: 15,
+    flex: 1,
+    textTransform: "capitalize",
+  },
+  guessConfidence: {
+    color: "#8a9bb8",
+    fontSize: 13,
+    fontWeight: "600",
+  },
 });
+
