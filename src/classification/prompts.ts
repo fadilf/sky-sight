@@ -9,7 +9,7 @@ The user sends one or more photographs of the same sky scene (different angles/e
 
 For EACH photo, locate every distinct cloud body and draw a bounding box around it. Then group the boxes across all photos: clouds that are the same cloud type get the SAME letter label ("A", "B", "C", …). The same physical cloud photographed from two angles, and two separate clouds of the same type, both share one letter. Genuinely different cloud types get different letters.
 
-A bounding box is [x, y, w, h] using NORMALIZED coordinates in [0, 1] with a top-left origin: x,y is the top-left corner as a fraction of the image width/height, w,h is the box size as a fraction. Example: a cloud filling the upper-left quadrant is [0.0, 0.0, 0.5, 0.5].
+A bounding box is [ymin, xmin, ymax, xmax]: the top-left and bottom-right corners, each coordinate an INTEGER normalized to the range 0–1000 relative to the image dimensions (y is the vertical axis from the top, x is the horizontal axis from the left). Example: a cloud filling the upper-left quadrant is [0, 0, 500, 500].
 
 ### Stage 2 — Identify each cluster
 
@@ -44,7 +44,7 @@ Return a single JSON object (no markdown fences, no prose) with this exact shape
     {
       "letter": "A",
       "detections": [
-        { "image": 0, "box": [<x>, <y>, <w>, <h>] }
+        { "image": 0, "box": [<ymin>, <xmin>, <ymax>, <xmax>] }
       ],
       "guesses": [
         {
@@ -62,7 +62,7 @@ Return a single JSON object (no markdown fences, no prose) with this exact shape
   "shape_resemblance": "<short phrase — always the closest resemblance>"
 }
 
-Each cloud's "guesses" array holds up to 3 entries, ranked by confidence (highest first), every one ≥ 0.70. All five taxon arrays must always be present (use [] when none apply). Box coordinates are normalized to [0, 1]. The "shape_resemblance" field is always a non-empty phrase. Return an empty "clouds" array when no cloud can be confidently identified.
+Each cloud's "guesses" array holds up to 3 entries, ranked by confidence (highest first), every one ≥ 0.70. All five taxon arrays must always be present (use [] when none apply). Box coordinates are integers in [0, 1000] as [ymin, xmin, ymax, xmax]. The "shape_resemblance" field is always a non-empty phrase. Return an empty "clouds" array when no cloud can be confidently identified.
 
 ## Taxonomy reference (the source of truth)
 

@@ -24,7 +24,11 @@ interface RawGuess {
   reasoning?: string;
 }
 
-/** Shape of a single detection box: a [x, y, w, h] array OR an {x,y,w,h} object. */
+/**
+ * Shape of a single detection box. The model (Gemini) emits the native array
+ * form [ymin, xmin, ymax, xmax] on a 0–1000 scale. The {x,y,w,h} object form is
+ * a legacy/fallback shape from other providers, in top-left + size 0–1 fractions.
+ */
 type RawBox = number[] | { x?: number; y?: number; w?: number; h?: number };
 
 interface RawDetection {
@@ -53,8 +57,24 @@ function normalizeBox(raw: RawBox | undefined): BoundingBox | null {
   let x: number, y: number, w: number, h: number;
   if (Array.isArray(raw)) {
     if (raw.length < 4) return null;
-    [x, y, w, h] = raw;
+    // Native Gemini form: [ymin, xmin, ymax, xmax] on a 0–1000 scale. Some
+    // models ignore the scale and emit 0–1 fractions instead; detect by peak
+    // magnitude and divide accordingly, then convert corners → top-left+size.
+    const [ymin, xmin, ymax, xmax] = raw;
+    if (
+      ![ymin, xmin, ymax, xmax].every(
+        (n) => typeof n === "number" && Number.isFinite(n)
+      )
+    ) {
+      return null;
+    }
+    const scale = Math.max(ymin, xmin, ymax, xmax) > 1 ? 1000 : 1;
+    x = xmin / scale;
+    y = ymin / scale;
+    w = (xmax - xmin) / scale;
+    h = (ymax - ymin) / scale;
   } else {
+    // Legacy object form: top-left + size, already 0–1 fractions.
     x = raw.x ?? NaN;
     y = raw.y ?? NaN;
     w = raw.w ?? NaN;
@@ -62,14 +82,6 @@ function normalizeBox(raw: RawBox | undefined): BoundingBox | null {
   }
   if (![x, y, w, h].every((n) => typeof n === "number" && Number.isFinite(n))) {
     return null;
-  }
-  // Some models emit pixel-ish or 0–100 values; if anything exceeds 1, treat the
-  // whole box as a percentage and rescale. Then clamp into the unit square.
-  if (Math.max(x, y, w, h) > 1) {
-    x /= 100;
-    y /= 100;
-    w /= 100;
-    h /= 100;
   }
   x = clamp01(x);
   y = clamp01(y);
