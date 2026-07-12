@@ -42,6 +42,7 @@ yarn-error.*
 /android
 
 .entourage/
+temp/
 
 # build / run logs
 *-build.log

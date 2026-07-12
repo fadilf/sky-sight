@@ -1,139 +1,152 @@
 # Sky Sight
 
-A PokéDex for the sky. Take a photo of clouds and the app identifies them against the WMO International Cloud Atlas — genus, species, varieties, and supplementary features — then unlocks achievements as your collection grows.
+Sky Sight is a mobile cloud-identification app: a PokeDex for the sky. Photograph one sky scene, optionally with multiple images, and a vision model identifies the clouds against the WMO International Cloud Atlas. Saved observations become a local dex of cloud genera, species, varieties, supplementary features, accessory clouds, and special clouds.
 
-## Concept
+The project is built with Expo SDK 54, React Native, TypeScript, React Navigation, SQLite, OpenRouter-compatible vision models, and keyless Open-Meteo weather context.
 
-Cloud taxonomy is a finite, hierarchical system that's a near-perfect fit for a collection mechanic:
+## Screenshots
 
-- **10 genera** (Cumulus, Cirrus, Cumulonimbus, …) — the core types
-- **~15 species** (humilis, congestus, lenticularis, …) — only certain combinations are valid per genus
-- **9 varieties** (undulatus, opacus, perlucidus, …) — multiple can apply at once
-- **Supplementary features** (mamma, virga, asperitas, fluctus, …) — the rare catches
-- **Accessory clouds** (pannus, pileus, velum, flumen)
-- **Special clouds** (noctilucent, nacreous, flammagenitus) — the legendaries
+<p>
+  <img src="docs/screenshots/dex-gallery.jpg" alt="Dex gallery" width="180" />
+  <img src="docs/screenshots/observation-breakdown.jpg" alt="Observation taxonomy breakdown" width="180" />
+  <img src="docs/screenshots/map-forecast.jpg" alt="Map and cloud forecast" width="180" />
+  <img src="docs/screenshots/classification-result.jpg" alt="Classification result variants" width="180" />
+</p>
 
-A single photo can unlock multiple entries: e.g. "Altocumulus stratiformis undulatus perlucidus with virga" lights up four distinct taxa.
+## What It Does
 
-## MVP scope (v0)
+- Captures one or more photos of the same sky scene, or imports images from the photo library.
+- Confirms observation time and location from EXIF, current device state, or a map picker.
+- Uses weather priors when location is available, including cloud cover by layer, CAPE, wind, and sun altitude.
+- Classifies clouds through a swappable `Classifier` interface. With no API key, the app uses a deterministic stub so UI work remains possible offline.
+- Validates every model candidate against local WMO taxonomy data before it can be shown or saved.
+- Detects multiple cloud variants in one scene and stores each accepted variant as a dex sighting.
+- Persists the collection locally with SQLite and copies photos into app-private document storage.
+- Shows a bento-style Dex gallery, observation detail pages, per-word taxonomy explanations, alternate guesses, model metadata, detection boxes, and location maps.
+- Shows a Map tab with located sightings, photo markers, radar overlay support, and "what you might see" cloud forecasts.
+- Exports and restores complete collection backups as zip files containing the SQLite database, photos, and a readable manifest.
 
-- [x] Cloud taxonomy as structured data (`data/taxonomy.json`)
-- [x] TypeScript types and helpers for the taxonomy
-- [x] Classifier interface + stub implementation
-- [x] Initial achievements list (`data/achievements.json`)
-- [x] Camera capture screen + gallery picker
-- [x] Real classifier (OpenRouter vision — any model, taxonomy embedded in the system prompt)
-- [x] Local SQLite "collection" store — Add-to-Dex persists sightings + collected taxa
-- [x] Dex browse screen shows collected state + counts
-- [ ] Per-taxon detail / collection history screen
-- [ ] Achievement evaluator
+## Taxonomy
 
-## v1 candidates (after MVP)
+Cloud taxonomy is finite and hierarchical, which makes it a natural fit for a collection mechanic:
 
-- Weather context to refine predictions and suggest "what's overhead right now":
-  - **METAR** from the nearest airport (free, no key) — sky cover and layer altitudes
-  - **Open-Meteo** (free, no key) — cloud cover by altitude band + CAPE + lifted index
-  - **NOAA GOES** satellite IR imagery — cloud-top temperatures
-  - **Sun/moon ephemeris** — twilight windows for noctilucent
-- Achievement: "Read the Sky" — your sighting matches the model's top prediction
-- Map view of recent sightings (yours + community-shared)
-- On-device fine-tuned classifier (TFLite/Core ML) for offline + low-latency
+- 10 standard genera, such as Cumulus, Cirrus, Stratus, and Cumulonimbus.
+- Species, such as humilis, congestus, lenticularis, and nebulosus.
+- Varieties, such as undulatus, opacus, translucidus, and perlucidus.
+- Supplementary features, such as mamma, virga, asperitas, fluctus, and cavum.
+- Accessory clouds, such as pannus, pileus, velum, and flumen.
+- Special clouds, such as noctilucent, nacreous, and flammagenitus.
 
-## Architecture
+A single accepted observation can unlock several taxa. For example, "Altocumulus stratiformis undulatus perlucidus with virga" contributes a genus, a species, two varieties, and a supplementary feature.
 
-```
-sky-sight/
-├── App.tsx                          Expo root component
-├── data/
-│   ├── taxonomy.json                The WMO Cloud Atlas as structured data
-│   └── achievements.json            Declarative achievement rules
-└── src/
-    ├── taxonomy/
-    │   ├── types.ts                 Genus / Species / Variety / Feature
-    │   └── index.ts                 Loader, lookup, validation, observationToTaxa, formatObservation
-    ├── classification/
-    │   ├── types.ts                 Classifier interface (ClassifierInput.photoUris — multi-photo)
-    │   ├── stub.ts                  Deterministic stub (no API key needed)
-    │   ├── prompts.ts               Builds the system prompt embedding the taxonomy + output shape
-    │   ├── vlm.ts                   OpenRouter (OpenAI-compatible) vision implementation
-    │   └── index.ts                 Single import point: `import { classifier }`
-    ├── storage/
-    │   └── collection.ts            SQLite store: sightings + sighting_taxa + sighting_photos, collected-set queries
-    ├── navigation/
-    │   └── types.ts                 Tab + Dex-stack param lists
-    ├── utils/
-    │   └── time.ts                  Relative-time formatting
-    ├── screens/
-    │   ├── DexGalleryScreen.tsx     Default tab: bento gallery of recent sightings → Genera / detail
-    │   ├── SightingDetailScreen.tsx Tap a sighting: photo carousel + per-word classification breakdown
-    │   ├── GenusGuideScreen.tsx     Genus knowledge base + achievement tracker (Dex subpage)
-    │   ├── MapScreen.tsx            Map / radar tab (placeholder)
-    │   └── CaptureScreen.tsx        Camera tab: multi-photo capture → one fused prediction
-    └── components/
-        └── ResultPanel.tsx          Bottom-sheet panel with best guess + alternates
-```
+## Tech Stack
 
-### Navigation
+- Expo SDK 54
+- React Native 0.81 and React 19
+- TypeScript strict mode
+- React Navigation v7 with bottom tabs and a native Dex stack
+- `expo-camera`, `expo-image-picker`, `expo-image-manipulator`, `expo-file-system`, `expo-sqlite`
+- `react-native-maps` for location views
+- OpenRouter via the OpenAI SDK for vision classification
+- Open-Meteo for keyless weather context
+- JSZip plus Expo Sharing/Document Picker for backup export and restore
 
-A bottom tab bar (React Navigation, `@react-navigation/bottom-tabs`) with three destinations:
+## Getting Started
 
-- **Dex** (default) — a native-stack: `DexGallery` (bento gallery of sightings) → `GenusGuide` (genus knowledge base + achievement tracker).
-- **Map** — radar/map placeholder, unimplemented.
-- **Camera** — multi-photo capture; the camera pauses (`active={false}`) when the tab isn't focused.
-
-Screens reload collection data with `useFocusEffect` (not mount effects), because tab screens stay mounted in the background — adding a sighting on the Camera tab and switching back to Dex re-runs the query.
-
-The classifier is behind an interface so the UI can be built against the stub today, and the VLM/on-device implementations can slot in later without touching consumer code.
-
-`validateObservation` (in `src/taxonomy`) is the gate that catches impossible combinations like "stratus castellanus" — the WMO atlas only permits specific species/variety combinations per genus, and the classifier output must pass through it. The VLM classifier silently drops any candidate that fails this check, so the UI never sees a hallucinated combination.
-
-### How the VLM classifier works
-
-Requests go through [OpenRouter](https://openrouter.ai), an OpenAI-compatible gateway, via the `openai` SDK pointed at `https://openrouter.ai/api/v1`. This makes it trivial to compare models: change `EXPO_PUBLIC_OPENROUTER_MODEL` and nothing else.
-
-1. **Resize the photo** to 1280px on the long edge via `expo-image-manipulator` — more than enough fidelity for cloud ID, and keeps the image-token cost down across providers.
-2. **Base64-encode** and send as an `image_url` data-URI content part alongside a short user instruction.
-3. **The system prompt embeds the entire taxonomy JSON** plus the exact output shape the model must return.
-4. **`response_format: { type: "json_object" }`** is used instead of provider-specific schema enforcement, because JSON-object mode is supported across the widest set of OpenRouter models. The expected shape is described in the prompt, and the parser strips stray ```` ```json ```` fences some models emit.
-5. **`validateObservation`** runs on every returned candidate — it is the real guarantee of taxonomic validity. Any candidate with an unknown genus or an invalid genus/species/variety/feature combination is silently dropped, so the UI never sees a hallucinated combination.
-
-## Running
+Install dependencies:
 
 ```sh
 npm install
-npm start          # then press a/i/w for Android / iOS / Web
 ```
 
-On Windows, the easiest test loop is:
-
-1. `npm start` and scan the QR with Expo Go on an Android phone.
-2. iOS requires the Expo Go app or a Mac for native builds.
-
-### Enabling the real classifier
-
-Without an API key the app falls back to `StubClassifier`, which returns deterministic placeholder results (useful for UI work). To run the real vision classifier:
+Start Expo:
 
 ```sh
-# .env (project root) — read by Expo at start
+npm start
+```
+
+Common development commands:
+
+```sh
+npm run android
+npm run ios
+npm run web
+npx tsc --noEmit
+```
+
+On Windows, the easiest test loop is usually `npm start` plus Expo Go on an Android device. Native camera, SQLite, location, map, and photo-library behavior should be verified on a device.
+
+## Environment Variables
+
+The app works without any environment variables by using the stub classifier.
+
+To enable real vision classification, create a project-root `.env` file:
+
+```sh
 EXPO_PUBLIC_OPENROUTER_API_KEY=sk-or-v1-...
-EXPO_PUBLIC_OPENROUTER_MODEL=google/gemini-3.5-flash   # any vision model from openrouter.ai/models
+EXPO_PUBLIC_OPENROUTER_MODEL=google/gemini-3.5-flash
 ```
 
-Then restart `npm start`. The classifier picks up the env vars at bundle time and routes captures to the chosen model. Swap `EXPO_PUBLIC_OPENROUTER_MODEL` to compare models (e.g. `openai/gpt-5`, `google/gemini-2.5-pro`, `mistralai/pixtral-large`) — no code change needed.
-
-### ⚠️ Security: do not ship the API key in the bundle
-
-`EXPO_PUBLIC_*` env vars are **inlined into the JS bundle at build time** and are trivially extractable from a shipped app. The key-in-env setup above is for local development only.
-
-Before any kind of release — TestFlight, Play internal testing, public listing — route classifier requests through a backend proxy that holds the real key. The classifier already supports this:
+Optional variables:
 
 ```sh
+# Route classifier calls through your own backend instead of OpenRouter directly.
 EXPO_PUBLIC_CLASSIFIER_PROXY_URL=https://your-proxy.example.com/v1
-EXPO_PUBLIC_OPENROUTER_API_KEY=any-non-empty-string  # short-lived user token in real deployments
+
+# Force deterministic weather data for UI work.
+EXPO_PUBLIC_WEATHER_PROVIDER=stub
+
+# Used by JS to allow the Android map screen to mount.
+EXPO_PUBLIC_GOOGLE_MAPS_API_KEY=...
 ```
 
-A minimal proxy (Cloudflare Worker, Vercel function, etc.) just forwards `POST /chat/completions` to `https://openrouter.ai/api/v1/chat/completions` with the server-side API key, optionally adding per-user auth and a rate limit.
+Android also needs the same Google Maps key exposed to the native manifest as `com.google.android.geo.API_KEY`; otherwise Google Maps can crash before JavaScript can handle the error. Without that setup, Sky Sight keeps saving sighting locations but shows a map-unavailable placeholder.
 
-## Data attribution
+### Security Note
 
-Taxonomy adapted from the [WMO International Cloud Atlas](https://cloudatlas.wmo.int/), including the 2017 additions (asperitas, volutus, fluctus, cavum, murus, cauda, flumen).
+`EXPO_PUBLIC_*` values are inlined into the JavaScript bundle and are extractable from a shipped app. The OpenRouter key setup is for local development only. Before TestFlight, Play internal testing, or any public release, route classifier requests through a backend proxy that keeps the real provider key server-side.
+
+## Project Layout
+
+```text
+data/
+  taxonomy.json              WMO cloud taxonomy as app data
+  achievements.json          Achievement definitions
+src/
+  classification/            Classifier interface, stub, OpenRouter VLM, prompt and parse helpers
+  components/                Result panels, image boxes, map picker, prediction cards, drawers
+  navigation/                Typed tab and Dex-stack route params
+  screens/                   Dex, observation detail, guide, map, and camera screens
+  storage/                   SQLite collection store and backup/restore logic
+  taxonomy/                  Types, lookup helpers, validation, rarity, formatting
+  utils/                     Time, EXIF, and geo helpers
+  weather/                   Open-Meteo provider, radar helpers, cloud forecast rules
+App.tsx                      Navigation root and collection initialization
+```
+
+## Architecture Notes
+
+The UI imports `classifier` from `src/classification` and does not know which provider is active. That keeps the app usable with a stub classifier and allows model/provider changes in one place.
+
+`validateObservation` in `src/taxonomy` is the trust gate for model output. OpenRouter JSON mode improves parseability, but it does not prove taxonomic correctness. Every candidate is checked against the local atlas data; invalid genus, species, variety, feature, or accessory combinations are dropped.
+
+Special clouds are represented in `taxonomy.special_clouds`, not `taxonomy.genera`. Shared helpers such as `validateObservation`, `observationToTaxa`, `describeObservation`, and `formatObservation` handle the genus-versus-special distinction.
+
+Tab screens stay mounted, so collection reads use `useFocusEffect` where the UI needs fresh data after switching tabs.
+
+## Collection Storage and Backups
+
+The user's dex is local-first and app-private:
+
+- SQLite database: `Paths.document/SQLite/skysight.db`
+- Persisted photos: `Paths.document/photos/`
+
+There is no server copy of the collection. The Dex screen includes export and restore controls; export creates a zip with the database, persisted photos, and `manifest.json`.
+
+Be careful when testing native builds. Commands such as `adb uninstall`, `pm clear`, restoring a backup, deleting app document paths, changing application IDs, or installing a differently signed APK over an existing app can erase or orphan the collection. Export a backup before any destructive device action.
+
+## Data Attribution
+
+Taxonomy data is adapted from the [WMO International Cloud Atlas](https://cloudatlas.wmo.int/), including the 2017 additions such as asperitas, volutus, fluctus, cavum, murus, cauda, and flumen.
+
+Weather forecast context is provided by [Open-Meteo](https://open-meteo.com/) when the default weather provider is active.
