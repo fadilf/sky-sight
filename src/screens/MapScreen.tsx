@@ -82,7 +82,7 @@ export function MapScreen() {
   usePaletteStyleRefresh(() => { styles = createStyles(); });
   const insets = useSafeAreaInsets();
   const [sightings, setSightings] = useState<LocatedSighting[]>([]);
-  const [initialRegion, setInitialRegion] = useState<Region | null>(null);
+  const [mapRegion, setMapRegion] = useState<Region | null>(null);
   const [userLocated, setUserLocated] = useState(false);
   // User's coordinates, kept for the "what you might see" forecast card.
   const [userPoint, setUserPoint] = useState<GeoPoint | null>(null);
@@ -94,9 +94,6 @@ export function MapScreen() {
   const [radarLoading, setRadarLoading] = useState(false);
   const [markerImages, setMarkerImages] = useState<Record<string, string>>({});
   const mapRef = useRef<MapView>(null);
-  // A location fix can return before the native map has mounted. Keep its
-  // camera move until the map reports that it is ready to apply it.
-  const pendingUserRegionRef = useRef<Region | null>(null);
   // The framing is computed once, from the first load, so revisiting the tab
   // doesn't yank the camera back from wherever the user has panned.
   const framedRef = useRef(false);
@@ -129,7 +126,7 @@ export function MapScreen() {
           latitudeDelta: 0.5,
           longitudeDelta: 0.5,
         };
-        pendingUserRegionRef.current = userRegion;
+        setMapRegion(userRegion);
         mapRef.current?.animateToRegion(userRegion);
       }
     } catch {
@@ -145,7 +142,7 @@ export function MapScreen() {
     // on the location fix.
     if (!framedRef.current) {
       framedRef.current = true;
-      setInitialRegion(
+      setMapRegion(
         regionForPoints(
           located.map((s) => ({ latitude: s.latitude, longitude: s.longitude }))
         )
@@ -172,12 +169,13 @@ export function MapScreen() {
     setHeading(0);
   }, []);
 
-  const applyPendingUserRegion = useCallback(() => {
-    const region = pendingUserRegionRef.current;
-    if (!region) return;
-    mapRef.current?.animateToRegion(region);
-    pendingUserRegionRef.current = null;
-  }, []);
+  const handleRegionChangeComplete = useCallback(
+    (region: Region) => {
+      setMapRegion(region);
+      void syncHeading();
+    },
+    [syncHeading]
+  );
 
   // Toggle the radar layer. Frames go stale after ~10 min, so refetch the latest
   // every time it's switched on rather than caching across the session.
@@ -232,7 +230,7 @@ export function MapScreen() {
     );
   }
 
-  if (!initialRegion) {
+  if (!mapRegion) {
     return (
       <View style={[styles.container, styles.center]}>
         <ActivityIndicator color="#5a86d4" />
@@ -246,13 +244,12 @@ export function MapScreen() {
         ref={mapRef}
         style={styles.map}
         provider={PROVIDER_GOOGLE}
-        initialRegion={initialRegion}
+        region={mapRegion}
         showsUserLocation={userLocated}
         showsMyLocationButton={userLocated}
         showsCompass={false}
         toolbarEnabled={false}
-        onMapReady={applyPendingUserRegion}
-        onRegionChangeComplete={syncHeading}
+        onRegionChangeComplete={handleRegionChangeComplete}
       >
         {radarOn && radar && (
           <UrlTile
