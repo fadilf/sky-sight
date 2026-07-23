@@ -94,6 +94,9 @@ export function MapScreen() {
   const [radarLoading, setRadarLoading] = useState(false);
   const [markerImages, setMarkerImages] = useState<Record<string, string>>({});
   const mapRef = useRef<MapView>(null);
+  // A location fix can return before the native map has mounted. Keep its
+  // camera move until the map reports that it is ready to apply it.
+  const pendingUserRegionRef = useRef<Region | null>(null);
   // The framing is computed once, from the first load, so revisiting the tab
   // doesn't yank the camera back from wherever the user has panned.
   const framedRef = useRef(false);
@@ -121,11 +124,13 @@ export function MapScreen() {
       setUserPoint(point);
       // Empty map framed on the world default → ease over to the user instead.
       if (!hadSightings) {
-        mapRef.current?.animateToRegion({
+        const userRegion = {
           ...point,
           latitudeDelta: 0.5,
           longitudeDelta: 0.5,
-        });
+        };
+        pendingUserRegionRef.current = userRegion;
+        mapRef.current?.animateToRegion(userRegion);
       }
     } catch {
       // No location — the map still works framed on sightings alone.
@@ -165,6 +170,13 @@ export function MapScreen() {
   const alignNorth = useCallback(() => {
     mapRef.current?.animateCamera({ heading: 0, pitch: 0 });
     setHeading(0);
+  }, []);
+
+  const applyPendingUserRegion = useCallback(() => {
+    const region = pendingUserRegionRef.current;
+    if (!region) return;
+    mapRef.current?.animateToRegion(region);
+    pendingUserRegionRef.current = null;
   }, []);
 
   // Toggle the radar layer. Frames go stale after ~10 min, so refetch the latest
@@ -239,6 +251,7 @@ export function MapScreen() {
         showsMyLocationButton={userLocated}
         showsCompass={false}
         toolbarEnabled={false}
+        onMapReady={applyPendingUserRegion}
         onRegionChangeComplete={syncHeading}
       >
         {radarOn && radar && (
