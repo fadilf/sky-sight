@@ -1,33 +1,37 @@
-import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect } from "@react-navigation/native";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import * as DocumentPicker from "expo-document-picker";
-import { Image } from "expo-image";
 import { useCallback, useMemo, useState } from "react";
 import {
-  ActivityIndicator,
   Alert,
   FlatList,
   Pressable,
   StyleSheet,
-  Text,
   View,
 } from "react-native";
+import { Text } from "../components/RetroText";
+import { PosterizedDexImage } from "../components/PosterizedDexImage";
+import { PixelIcon } from "../components/PixelIcon";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { DexStackParamList } from "../navigation/types";
 import { formatObservation } from "../taxonomy";
 import { getSightings, type Sighting } from "../storage/collection";
 import { restoreBackup, shareBackup } from "../storage/backup";
 import { formatRelativeTime } from "../utils/time";
+import { COLOR_SCHEMES, headingFont, pixelButton, pixelFont, pixelPanel, RETRO, type ColorSchemeId } from "../theme/retro";
+import { useAppTheme, usePaletteStyleRefresh } from "../theme/ThemeProvider";
 
 type Props = NativeStackScreenProps<DexStackParamList, "DexGallery">;
 
 export function DexGalleryScreen({ navigation }: Props) {
   const insets = useSafeAreaInsets();
+  usePaletteStyleRefresh(() => { styles = createStyles(); });
+  const { colorScheme, colors, setColorScheme } = useAppTheme();
   const [sightings, setSightings] = useState<Sighting[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [importing, setImporting] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
 
   const onExport = useCallback(async () => {
     if (exporting) return;
@@ -116,64 +120,107 @@ export function DexGalleryScreen({ navigation }: Props) {
   const rows = useMemo(() => buildRows(sightings.slice(1)), [sightings]);
 
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, { backgroundColor: colors.background }]}>
+      {menuOpen ? (
+        <Pressable
+          accessibilityLabel="Close collection menu"
+          style={styles.menuScrim}
+          onPress={() => setMenuOpen(false)}
+        />
+      ) : null}
       <View style={[styles.header, { paddingTop: insets.top + 12 }]}>
         <View>
-          <Text style={styles.title}>Sky Sight</Text>
-          <Text style={styles.subtitle}>Your cloud dex</Text>
+          <View style={styles.titleRow}>
+            <View style={[styles.statusLight, { backgroundColor: colors.red, borderColor: colors.ink }]} />
+            <Text style={[styles.title, { color: colors.paper }]}>SKY SIGHT</Text>
+          </View>
+          <Text style={[styles.subtitle, { color: colors.muted }]}>CLOUDDEX // FIELD UNIT</Text>
         </View>
         <View style={styles.headerActions}>
           <Pressable
-            onPress={onImport}
-            disabled={importing}
-            accessibilityLabel="Restore from backup"
+            onPress={() => setMenuOpen((open) => !open)}
+            accessibilityLabel="Open collection menu"
+            accessibilityRole="button"
+            accessibilityState={{ expanded: menuOpen }}
             style={({ pressed }) => [
               styles.iconButton,
               pressed && styles.pressed,
             ]}
           >
-            {importing ? (
-              <ActivityIndicator size="small" color="#e6edf7" />
-            ) : (
-              <Ionicons
-                name="cloud-download-outline"
-                size={18}
-                color="#e6edf7"
-              />
-            )}
+            <PixelIcon name="more-horizontal" size={24} color={colors.paper} />
           </Pressable>
-          <Pressable
-            onPress={onExport}
-            disabled={exporting}
-            accessibilityLabel="Export backup"
-            style={({ pressed }) => [
-              styles.iconButton,
-              pressed && styles.pressed,
-            ]}
-          >
-            {exporting ? (
-              <ActivityIndicator size="small" color="#e6edf7" />
-            ) : (
-              <Ionicons name="archive-outline" size={18} color="#e6edf7" />
-            )}
-          </Pressable>
-          <Pressable
-            onPress={() => navigation.navigate("GenusGuide")}
-            style={({ pressed }) => [
-              styles.guideButton,
-              pressed && styles.pressed,
-            ]}
-          >
-            <Ionicons name="book-outline" size={16} color="#0b1220" />
-            <Text style={styles.guideButtonText}>Genera</Text>
-          </Pressable>
+          {menuOpen ? (
+            <View style={[styles.overflowMenu, { backgroundColor: colors.panel, borderColor: colors.ink, shadowColor: colors.ink }]}>
+              <View style={styles.schemeSection}>
+                <Text style={[styles.schemeTitle, { color: colors.muted }]}>COLOR SCHEME</Text>
+                {(Object.keys(COLOR_SCHEMES) as ColorSchemeId[]).map((scheme) => {
+                  const option = COLOR_SCHEMES[scheme];
+                  const selected = scheme === colorScheme;
+                  return (
+                    <Pressable
+                      key={scheme}
+                      accessibilityRole="radio"
+                      accessibilityState={{ selected }}
+                      onPress={() => setColorScheme(scheme)}
+                      style={({ pressed }) => [
+                        styles.schemeOption,
+                        selected && { backgroundColor: colors.panelLight },
+                        pressed && styles.menuItemPressed,
+                      ]}
+                    >
+                      <View style={styles.swatches}>
+                        {[option.colors.background, option.colors.panel, option.colors.yellow].map((color) => (
+                          <View key={color} style={[styles.swatch, { backgroundColor: color, borderColor: option.colors.ink }]} />
+                        ))}
+                      </View>
+                      <Text style={[styles.schemeName, { color: selected ? colors.yellow : colors.paper }]}>
+                        {option.name.toUpperCase()}{selected ? "  ✓" : ""}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+              <View style={[styles.menuDivider, { backgroundColor: colors.ink }]} />
+              <Pressable
+                disabled={exporting}
+                style={({ pressed }) => [
+                  styles.menuItem,
+                  pressed && styles.menuItemPressed,
+                ]}
+                onPress={() => {
+                  setMenuOpen(false);
+                  void onExport();
+                }}
+              >
+                <Text style={[styles.menuItemText, { color: colors.paper }]}>
+                  {exporting ? "EXPORTING..." : "EXPORT BACKUP"}
+                </Text>
+              </Pressable>
+              <View style={[styles.menuDivider, { backgroundColor: colors.ink }]} />
+              <Pressable
+                disabled={importing}
+                style={({ pressed }) => [
+                  styles.menuItem,
+                  pressed && styles.menuItemPressed,
+                ]}
+                onPress={() => {
+                  setMenuOpen(false);
+                  void onImport();
+                }}
+              >
+                <Text style={[styles.menuItemText, styles.restoreText, { color: colors.yellow }]}>
+                  {importing ? "RESTORING..." : "RESTORE BACKUP"}
+                </Text>
+              </Pressable>
+            </View>
+          ) : null}
         </View>
       </View>
 
       {loaded && sightings.length === 0 ? (
         <View style={styles.empty}>
-          <Ionicons name="cloud-outline" size={56} color="#3a4a66" />
-          <Text style={styles.emptyTitle}>No clouds yet</Text>
+          <PixelIcon name="cloud" size={48} color="#3a4a66" />
+          <Text style={styles.emptyTitle}>DEX DATA EMPTY</Text>
           <Text style={styles.emptyBody}>
             Head to the Camera tab to capture and identify your first cloud.
           </Text>
@@ -341,31 +388,19 @@ function Thumbnail({
   style: object;
 }) {
   if (uri) {
-    // expo-image: downsamples full-resolution photos and caches decoded bitmaps,
-    // so a gallery of many large originals scrolls smoothly. RN's <Image> decoded
-    // every full-res frame and janked the Dex once the collection grew.
-    return (
-      <Image
-        source={{ uri }}
-        style={style}
-        contentFit="cover"
-        recyclingKey={uri}
-        cachePolicy="memory-disk"
-        transition={120}
-      />
-    );
+    return <PosterizedDexImage uri={uri} style={style} />;
   }
   return (
     <View style={[style, styles.placeholder]}>
-      <Ionicons name="cloud-outline" size={32} color="#3a4a66" />
+      <PixelIcon name="cloud" size={24} color="#3a4a66" />
     </View>
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = () => StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "#0b1220",
+    backgroundColor: RETRO.background,
   },
   header: {
     paddingHorizontal: 20,
@@ -373,46 +408,52 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "flex-end",
+    zIndex: 3,
   },
   title: {
-    color: "#e6edf7",
-    fontSize: 30,
-    fontWeight: "700",
+    ...headingFont,
+    color: RETRO.paper,
+    fontSize: 25,
+    fontWeight: "900",
+    letterSpacing: 1.5,
+  },
+  titleRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 9,
+  },
+  statusLight: {
+    width: 14,
+    height: 14,
+    backgroundColor: RETRO.red,
+    borderWidth: 3,
+    borderColor: RETRO.ink,
   },
   subtitle: {
-    color: "#8a9bb8",
-    fontSize: 14,
-    marginTop: 2,
+    ...pixelFont,
+    color: RETRO.muted,
+    fontSize: 10,
+    fontWeight: "700",
+    letterSpacing: 1.2,
+    marginTop: 4,
   },
   headerActions: {
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
+    position: "relative",
   },
   iconButton: {
+    ...pixelButton,
     width: 38,
     height: 38,
-    borderRadius: 8,
-    backgroundColor: "#1d2940",
+    backgroundColor: RETRO.panel,
     alignItems: "center",
     justifyContent: "center",
   },
-  guideButton: {
-    backgroundColor: "#5a86d4",
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    paddingHorizontal: 14,
-    paddingVertical: 9,
-    borderRadius: 8,
-  },
-  guideButtonText: {
-    color: "#0b1220",
-    fontWeight: "700",
-    fontSize: 14,
-  },
   pressed: {
-    opacity: 0.7,
+    opacity: 0.85,
+    transform: [{ translateX: 2 }, { translateY: 2 }],
   },
   scroll: {
     padding: 16,
@@ -423,10 +464,10 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
   },
   card: {
-    backgroundColor: "#141d2f",
-    borderRadius: 14,
+    ...pixelPanel,
+    backgroundColor: RETRO.panel,
     overflow: "hidden",
-    marginBottom: 12,
+    marginBottom: 16,
     justifyContent: "flex-end",
   },
   heroCard: {
@@ -446,8 +487,75 @@ const styles = StyleSheet.create({
     height: 140,
   },
   fill: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     backgroundColor: "#1d2940",
+  },
+  menuScrim: {
+    ...StyleSheet.absoluteFill,
+    zIndex: 2,
+  },
+  overflowMenu: {
+    ...pixelPanel,
+    position: "absolute",
+    right: 0,
+    top: 46,
+    width: 232,
+    backgroundColor: RETRO.panel,
+    zIndex: 4,
+  },
+  menuItem: {
+    paddingHorizontal: 14,
+    paddingVertical: 13,
+  },
+  menuItemPressed: {
+    backgroundColor: RETRO.panelLight,
+  },
+  menuItemText: {
+    ...pixelFont,
+    color: RETRO.paper,
+    fontSize: 12,
+    fontWeight: "900",
+  },
+  schemeSection: {
+    paddingVertical: 8,
+  },
+  schemeTitle: {
+    ...pixelFont,
+    fontSize: 9,
+    fontWeight: "900",
+    letterSpacing: 1,
+    paddingHorizontal: 14,
+    paddingTop: 2,
+    paddingBottom: 6,
+  },
+  schemeOption: {
+    minHeight: 38,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 9,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+  },
+  swatches: {
+    flexDirection: "row",
+  },
+  swatch: {
+    width: 14,
+    height: 18,
+    borderWidth: 1,
+  },
+  schemeName: {
+    ...pixelFont,
+    fontSize: 10,
+    fontWeight: "900",
+    flexShrink: 1,
+  },
+  restoreText: {
+    color: RETRO.yellow,
+  },
+  menuDivider: {
+    height: 2,
+    backgroundColor: RETRO.ink,
   },
   placeholder: {
     alignItems: "center",
@@ -461,35 +569,45 @@ const styles = StyleSheet.create({
     padding: 10,
   },
   pill: {
-    backgroundColor: "rgba(11, 18, 32, 0.6)",
+    backgroundColor: "rgba(16, 24, 47, 0.88)",
+    borderWidth: 2,
+    borderColor: RETRO.paper,
     paddingHorizontal: 10,
     paddingVertical: 5,
-    borderRadius: 999,
+    borderRadius: 2,
     maxWidth: "100%",
   },
   pillText: {
-    color: "#e6edf7",
-    fontSize: 12,
-    fontWeight: "600",
+    ...pixelFont,
+    color: RETRO.paper,
+    fontSize: 10,
+    fontWeight: "900",
     textTransform: "capitalize",
   },
   empty: {
+    ...pixelPanel,
+    backgroundColor: RETRO.panel,
     flex: 1,
     alignItems: "center",
     justifyContent: "center",
     paddingHorizontal: 40,
+    margin: 24,
     gap: 10,
   },
   emptyTitle: {
-    color: "#e6edf7",
-    fontSize: 20,
-    fontWeight: "700",
+    ...pixelFont,
+    color: RETRO.paper,
+    fontSize: 17,
+    fontWeight: "900",
     marginTop: 6,
   },
   emptyBody: {
-    color: "#8a9bb8",
-    fontSize: 14,
+    ...pixelFont,
+    color: RETRO.muted,
+    fontSize: 12,
     textAlign: "center",
     lineHeight: 20,
   },
 });
+
+let styles = createStyles();

@@ -1,14 +1,16 @@
-import { Ionicons } from "@expo/vector-icons";
 import { type ReactNode, useState } from "react";
 import {
   LayoutAnimation,
   Platform,
   Pressable,
   StyleSheet,
-  Text,
   UIManager,
   View,
 } from "react-native";
+import { headingFont, pixelPanel, RETRO } from "../theme/retro";
+import { usePaletteStyleRefresh } from "../theme/ThemeProvider";
+import { Text } from "./RetroText";
+import { PixelIcon } from "./PixelIcon";
 
 // LayoutAnimation needs to be opted into on the old Android architecture.
 if (
@@ -31,6 +33,7 @@ export function Drawer({
   defaultOpen?: boolean;
   children: ReactNode;
 }) {
+  usePaletteStyleRefresh(() => { styles = createStyles(); });
   const [open, setOpen] = useState(defaultOpen);
 
   const toggle = () => {
@@ -48,10 +51,10 @@ export function Drawer({
         accessibilityState={{ expanded: open }}
       >
         <Text style={styles.title}>{title}</Text>
-        <Ionicons
+        <PixelIcon
           name={open ? "chevron-up" : "chevron-down"}
           size={18}
-          color="#8a9bb8"
+          color={RETRO.yellow}
         />
       </Pressable>
       {open ? <View style={styles.body}>{children}</View> : null}
@@ -59,11 +62,11 @@ export function Drawer({
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = () => StyleSheet.create({
   drawer: {
-    backgroundColor: "#141d2f",
-    borderRadius: 12,
-    marginBottom: 10,
+    ...pixelPanel,
+    backgroundColor: RETRO.panel,
+    marginBottom: 14,
     overflow: "hidden",
   },
   header: {
@@ -74,12 +77,17 @@ const styles = StyleSheet.create({
     paddingVertical: 14,
   },
   title: {
-    color: "#e6edf7",
-    fontSize: 15,
-    fontWeight: "600",
+    ...headingFont,
+    color: RETRO.paper,
+    fontSize: 13,
+    fontWeight: "900",
+    textTransform: "uppercase",
+    letterSpacing: 0.8,
   },
   body: {
     paddingHorizontal: 16,
     paddingBottom: 16,
   },
 });
+
+let styles = createStyles();

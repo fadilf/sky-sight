@@ -1,4 +1,3 @@
-import { Ionicons } from "@expo/vector-icons";
 import {
   Modal,
   Pressable,
@@ -17,6 +16,9 @@ import Animated, {
   withTiming,
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { RETRO } from "../theme/retro";
+import { usePaletteStyleRefresh } from "../theme/ThemeProvider";
+import { PixelIcon } from "./PixelIcon";
 
 const MAX_SCALE = 4;
 const DOUBLE_TAP_SCALE = 2;
@@ -36,6 +38,7 @@ type Props = {
  * ScrollView only zooms on iOS.
  */
 export function ZoomableImageViewer({ uri, onClose }: Props) {
+  usePaletteStyleRefresh(() => { styles = createStyles(); });
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
 
@@ -146,14 +149,14 @@ export function ZoomableImageViewer({ uri, onClose }: Props) {
           style={[styles.closeButton, { top: insets.top + 8 }]}
           hitSlop={12}
         >
-          <Ionicons name="close" size={28} color="#fff" />
+          <PixelIcon name="close" size={24} color={RETRO.paper} />
         </Pressable>
       </GestureHandlerRootView>
     </Modal>
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = () => StyleSheet.create({
   backdrop: {
     flex: 1,
     backgroundColor: "#000",
@@ -168,9 +171,13 @@ const styles = StyleSheet.create({
     right: 16,
     width: 40,
     height: 40,
-    borderRadius: 20,
+    borderRadius: 1,
+    borderWidth: 3,
+    borderColor: RETRO.paper,
     alignItems: "center",
     justifyContent: "center",
     backgroundColor: "rgba(0,0,0,0.5)",
   },
 });
+
+let styles = createStyles();

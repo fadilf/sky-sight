@@ -1,4 +1,3 @@
-import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect } from "@react-navigation/native";
 import * as Location from "expo-location";
 import { useCallback, useMemo, useRef, useState } from "react";
@@ -6,16 +5,23 @@ import {
   ActivityIndicator,
   Pressable,
   StyleSheet,
-  Text,
   View,
 } from "react-native";
-import MapView, { UrlTile, type Region } from "react-native-maps";
+import { Text } from "../components/RetroText";
+import MapView, {
+  PROVIDER_GOOGLE,
+  UrlTile,
+  type Region,
+} from "react-native-maps";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { formatObservation } from "../taxonomy";
 import { getSightings, type Sighting } from "../storage/collection";
 import { formatRelativeTime } from "../utils/time";
 import { getLatestRadar, type GeoPoint, type RadarOverlay } from "../weather";
 import { PredictionCard } from "../components/PredictionCard";
+import { RetroSvgIcon } from "../components/RetroSvgIcon";
+import { headingFont, pixelButton, pixelFont, RETRO } from "../theme/retro";
+import { usePaletteStyleRefresh } from "../theme/ThemeProvider";
 import {
   CircularMarkerSnapshot,
   SightingMarker,
@@ -73,6 +79,7 @@ const regionForPoints = (
 };
 
 export function MapScreen() {
+  usePaletteStyleRefresh(() => { styles = createStyles(); });
   const insets = useSafeAreaInsets();
   const [sightings, setSightings] = useState<LocatedSighting[]>([]);
   const [initialRegion, setInitialRegion] = useState<Region | null>(null);
@@ -203,7 +210,7 @@ export function MapScreen() {
   if (!GOOGLE_MAPS_KEY) {
     return (
       <View style={[styles.container, styles.center, styles.placeholder]}>
-        <Ionicons name="map-outline" size={48} color="#5a86d4" />
+        <RetroSvgIcon name="map" size={48} color="#5a86d4" />
         <Text style={styles.placeholderTitle}>Map unavailable</Text>
         <Text style={styles.placeholderBody}>
           The map needs a Google Maps API key. Add one to enable it — your
@@ -226,6 +233,7 @@ export function MapScreen() {
       <MapView
         ref={mapRef}
         style={styles.map}
+        provider={PROVIDER_GOOGLE}
         initialRegion={initialRegion}
         showsUserLocation={userLocated}
         showsMyLocationButton={userLocated}
@@ -266,9 +274,9 @@ export function MapScreen() {
           accessibilityLabel="Align map to north"
           style={[styles.compass, { bottom: insets.bottom + 66 }]}
         >
-          <Ionicons
+          <RetroSvgIcon
             name="compass"
-            size={26}
+            size={24}
             color="#e6edf7"
             style={{ transform: [{ rotate: `${-heading}deg` }] }}
           />
@@ -289,9 +297,9 @@ export function MapScreen() {
         {radarLoading ? (
           <ActivityIndicator size="small" color="#e6edf7" />
         ) : (
-          <Ionicons
-            name="rainy"
-            size={22}
+          <RetroSvgIcon
+            name="radar"
+            size={24}
             color={radarOn ? "#0b1220" : "#e6edf7"}
           />
         )}
@@ -312,10 +320,10 @@ export function MapScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = () => StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "#0b1220",
+    backgroundColor: RETRO.background,
   },
   center: {
     alignItems: "center",
@@ -326,12 +334,15 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   placeholderTitle: {
-    color: "#e6edf7",
-    fontSize: 18,
-    fontWeight: "600",
+    ...headingFont,
+    color: RETRO.paper,
+    fontSize: 16,
+    fontWeight: "900",
+    textTransform: "uppercase",
   },
   placeholderBody: {
-    color: "#8a9bb8",
+    ...pixelFont,
+    color: RETRO.muted,
     fontSize: 14,
     textAlign: "center",
     lineHeight: 20,
@@ -340,45 +351,45 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   compass: {
+    ...pixelButton,
     position: "absolute",
     right: 16,
     width: 48,
     height: 48,
-    borderRadius: 24,
+    borderRadius: 2,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "rgba(11, 18, 32, 0.85)",
-    borderWidth: 1,
-    borderColor: "#1d2940",
+    backgroundColor: "rgba(24, 36, 66, 0.92)",
   },
   radarToggle: {
+    ...pixelButton,
     position: "absolute",
     right: 16,
     width: 48,
     height: 48,
-    borderRadius: 24,
+    borderRadius: 2,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "rgba(11, 18, 32, 0.85)",
-    borderWidth: 1,
-    borderColor: "#1d2940",
+    backgroundColor: "rgba(24, 36, 66, 0.92)",
   },
   radarToggleOn: {
-    backgroundColor: "#5a86d4",
-    borderColor: "#5a86d4",
+    backgroundColor: RETRO.yellow,
+    borderColor: RETRO.ink,
   },
   radarCaption: {
+    ...pixelButton,
     position: "absolute",
     right: 72,
     height: 48,
     justifyContent: "center",
     paddingHorizontal: 12,
-    borderRadius: 16,
-    backgroundColor: "rgba(11, 18, 32, 0.85)",
+    borderRadius: 2,
+    backgroundColor: "rgba(24, 36, 66, 0.92)",
   },
   radarCaptionText: {
-    color: "#e6edf7",
-    fontSize: 12,
+    ...pixelFont,
+    color: RETRO.paper,
+    fontSize: 10,
   },
   statusBarScrim: {
     position: "absolute",
@@ -388,3 +399,5 @@ const styles = StyleSheet.create({
     backgroundColor: "rgba(11, 18, 32, 0.4)",
   },
 });
+
+let styles = createStyles();

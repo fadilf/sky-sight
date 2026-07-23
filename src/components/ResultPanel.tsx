@@ -1,10 +1,8 @@
-import { Ionicons } from "@expo/vector-icons";
 import {
   ActivityIndicator,
   Pressable,
   ScrollView,
   StyleSheet,
-  Text,
   useWindowDimensions,
   View,
 } from "react-native";
@@ -23,7 +21,11 @@ import {
   taxonKey,
 } from "../taxonomy";
 import type { Observation, RarityId } from "../taxonomy/types";
+import { headingFont, pixelButton, pixelFont, pixelPanel, RETRO } from "../theme/retro";
+import { usePaletteStyleRefresh } from "../theme/ThemeProvider";
 import { BoxedImage } from "./BoxedImage";
+import { PixelIcon } from "./PixelIcon";
+import { Text } from "./RetroText";
 
 export interface ResultPanelProps {
   photoUris: string[];
@@ -54,6 +56,7 @@ export function ResultPanel({
   onAddVariant,
   onDiscard,
 }: ResultPanelProps) {
+  usePaletteStyleRefresh(() => { styles = createStyles(); });
   const insets = useSafeAreaInsets();
   const pending = result === "pending";
   const isScene = typeof result === "object" && "clusters" in result;
@@ -63,7 +66,7 @@ export function ResultPanel({
     <View style={[styles.page, { paddingTop: insets.top }]}>
       <View style={styles.header}>
         <Pressable onPress={onDiscard} hitSlop={10} style={styles.backButton}>
-          <Ionicons name="chevron-back" size={24} color="#e6edf7" />
+          <PixelIcon name="chevron-left" size={24} color="#e6edf7" />
         </Pressable>
         <Text style={styles.headerTitle}>
           {pending
@@ -88,7 +91,7 @@ export function ResultPanel({
 
         {isScene && result.shapeResemblance ? (
           <View style={styles.shapeBlock}>
-            <Ionicons name="sparkles" size={14} color="#e0b15a" />
+            <PixelIcon name="sparkles" size={12} color="#e0b15a" />
             <Text style={styles.shapeText}>
               That sky looks like {result.shapeResemblance}.
             </Text>
@@ -106,7 +109,7 @@ export function ResultPanel({
           <Text style={styles.error}>{result.error}</Text>
         ) : result.clusters.length === 0 ? (
           <View style={styles.emptyBlock}>
-            <Ionicons name="cloud-outline" size={40} color="#3a4a66" />
+            <PixelIcon name="cloud" size={48} color="#3a4a66" />
             <Text style={styles.emptyText}>
               No clouds could be identified with enough confidence (70%+).
             </Text>
@@ -259,7 +262,7 @@ function VariantCard({
       >
         {added ? (
           <View style={styles.addedRow}>
-            <Ionicons name="checkmark-circle" size={16} color="#5ad48a" />
+            <PixelIcon name="checkbox-on" size={24} color="#5ad48a" />
             <Text style={styles.addedButtonText}>Added to Dex</Text>
           </View>
         ) : (
@@ -297,7 +300,7 @@ function BadgeRow({
       <View style={styles.badgeRow}>
         {isNew ? (
           <View style={[styles.badge, styles.newBadge]}>
-            <Ionicons name="add-circle" size={12} color="#0b1220" />
+            <PixelIcon name="plus-box" size={12} color="#0b1220" />
             <Text style={styles.newBadgeText}>New to Dex</Text>
           </View>
         ) : null}
@@ -375,10 +378,10 @@ function WeatherPriors({ context }: { context?: WeatherContext | null }) {
 
 const fmt = (n?: number): string => (n == null ? "–" : String(Math.round(n)));
 
-const styles = StyleSheet.create({
+const createStyles = () => StyleSheet.create({
   page: {
-    ...StyleSheet.absoluteFillObject,
-    backgroundColor: "#0b1220",
+    ...StyleSheet.absoluteFill,
+    backgroundColor: RETRO.background,
   },
   header: {
     flexDirection: "row",
@@ -388,7 +391,7 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
   },
   backButton: { width: 32, alignItems: "flex-start" },
-  headerTitle: { color: "#e6edf7", fontSize: 17, fontWeight: "700" },
+  headerTitle: { ...headingFont, color: RETRO.paper, fontSize: 15, fontWeight: "900", textTransform: "uppercase" },
   scroll: { paddingHorizontal: 20, paddingBottom: 16 },
   metaRow: {
     flexDirection: "row",
@@ -397,12 +400,14 @@ const styles = StyleSheet.create({
     marginBottom: 10,
   },
   modelLabel: {
-    color: "#5a86d4",
+    ...pixelFont,
+    color: RETRO.yellow,
     fontSize: 11,
     letterSpacing: 0.5,
   },
   duration: {
-    color: "#8a9bb8",
+    ...pixelFont,
+    color: RETRO.muted,
     fontSize: 11,
   },
   priorsBlock: {
@@ -414,28 +419,27 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   chip: {
-    backgroundColor: "#16223a",
-    borderRadius: 6,
+    backgroundColor: RETRO.panelLight,
+    borderRadius: 1,
     paddingHorizontal: 8,
     paddingVertical: 4,
     borderWidth: 1,
-    borderColor: "#1d2940",
+    borderColor: RETRO.ink,
   },
   chipText: {
-    color: "#9fb3d4",
+    ...pixelFont,
+    color: RETRO.paper,
     fontSize: 12,
   },
   priorsEmpty: {
-    color: "#5f6f8c",
+    ...pixelFont,
+    color: RETRO.muted,
     fontSize: 12,
-    fontStyle: "italic",
     marginBottom: 14,
   },
   card: {
-    backgroundColor: "#101a2e",
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: "#1d2940",
+    ...pixelPanel,
+    backgroundColor: RETRO.panel,
     padding: 14,
     marginBottom: 16,
   },
@@ -448,13 +452,16 @@ const styles = StyleSheet.create({
   letterPill: {
     width: 34,
     height: 34,
-    borderRadius: 17,
-    backgroundColor: "#5ad48a",
+    borderRadius: 2,
+    borderWidth: 3,
+    borderColor: RETRO.ink,
+    backgroundColor: RETRO.green,
     alignItems: "center",
     justifyContent: "center",
   },
   letterPillText: {
-    color: "#0b1220",
+    ...pixelFont,
+    color: RETRO.ink,
     fontSize: 17,
     fontWeight: "800",
   },
@@ -462,12 +469,14 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   observation: {
-    color: "#e6edf7",
-    fontSize: 18,
-    fontWeight: "600",
+    ...headingFont,
+    color: RETRO.paper,
+    fontSize: 16,
+    fontWeight: "900",
   },
   confidence: {
-    color: "#5a86d4",
+    ...pixelFont,
+    color: RETRO.yellow,
     fontSize: 13,
     marginTop: 2,
   },
@@ -481,22 +490,27 @@ const styles = StyleSheet.create({
     backgroundColor: "rgba(11,18,32,0.7)",
     paddingHorizontal: 8,
     paddingVertical: 3,
-    borderRadius: 10,
+    borderRadius: 1,
+    borderWidth: 2,
+    borderColor: RETRO.ink,
   },
   photoCounterText: {
-    color: "#e6edf7",
+    ...pixelFont,
+    color: RETRO.paper,
     fontSize: 11,
     fontWeight: "600",
   },
   label: {
-    color: "#8a9bb8",
+    ...pixelFont,
+    color: RETRO.sky,
     fontSize: 11,
     letterSpacing: 1,
     textTransform: "uppercase",
     marginBottom: 6,
   },
   reasoning: {
-    color: "#c1cbdd",
+    ...pixelFont,
+    color: RETRO.paper,
     fontSize: 13,
     marginTop: 8,
     lineHeight: 18,
@@ -513,25 +527,30 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 3,
-    borderRadius: 6,
+    borderRadius: 1,
+    borderWidth: 2,
+    borderColor: RETRO.ink,
     paddingHorizontal: 8,
     paddingVertical: 3,
   },
   newBadge: {
-    backgroundColor: "#5ad48a",
+    backgroundColor: RETRO.green,
   },
   newBadgeText: {
-    color: "#0b1220",
+    ...pixelFont,
+    color: RETRO.ink,
     fontSize: 12,
     fontWeight: "700",
   },
   rarityBadgeText: {
-    color: "#e6edf7",
+    ...pixelFont,
+    color: RETRO.white,
     fontSize: 12,
     fontWeight: "700",
   },
   newDetail: {
-    color: "#8a9bb8",
+    ...pixelFont,
+    color: RETRO.muted,
     fontSize: 12,
     marginTop: 6,
   },
@@ -540,22 +559,24 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 6,
     marginBottom: 14,
-    backgroundColor: "#1c1a12",
-    borderRadius: 8,
+    backgroundColor: RETRO.panelLight,
+    borderRadius: 1,
+    borderWidth: 2,
+    borderColor: RETRO.yellow,
     paddingHorizontal: 10,
     paddingVertical: 8,
   },
   shapeText: {
-    color: "#e0b15a",
+    ...pixelFont,
+    color: RETRO.yellow,
     fontSize: 13,
-    fontStyle: "italic",
     flex: 1,
   },
   alternatesBlock: {
     marginTop: 12,
     paddingTop: 10,
-    borderTopWidth: 1,
-    borderColor: "#1d2940",
+    borderTopWidth: 2,
+    borderColor: RETRO.ink,
   },
   altRow: {
     flexDirection: "row",
@@ -563,12 +584,14 @@ const styles = StyleSheet.create({
     paddingVertical: 5,
   },
   altObservation: {
-    color: "#c1cbdd",
+    ...pixelFont,
+    color: RETRO.paper,
     fontSize: 14,
     flex: 1,
   },
   altConfidence: {
-    color: "#8a9bb8",
+    ...pixelFont,
+    color: RETRO.muted,
     fontSize: 13,
   },
   pendingBlock: {
@@ -577,7 +600,8 @@ const styles = StyleSheet.create({
     gap: 16,
   },
   pending: {
-    color: "#8a9bb8",
+    ...pixelFont,
+    color: RETRO.muted,
     fontSize: 14,
     textAlign: "center",
   },
@@ -587,23 +611,25 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   emptyText: {
-    color: "#8a9bb8",
+    ...pixelFont,
+    color: RETRO.muted,
     fontSize: 14,
     textAlign: "center",
     paddingHorizontal: 24,
     lineHeight: 20,
   },
   error: {
-    color: "#e07b7b",
+    ...pixelFont,
+    color: RETRO.red,
     fontSize: 14,
     paddingVertical: 16,
     textAlign: "center",
   },
   addButton: {
+    ...pixelButton,
     marginTop: 14,
-    backgroundColor: "#5a86d4",
+    backgroundColor: RETRO.yellow,
     paddingVertical: 12,
-    borderRadius: 8,
     alignItems: "center",
   },
   addedButton: {
@@ -612,9 +638,11 @@ const styles = StyleSheet.create({
     borderColor: "#2c5a3c",
   },
   addButtonText: {
-    color: "#0b1220",
-    fontWeight: "700",
-    fontSize: 14,
+    ...pixelFont,
+    color: RETRO.ink,
+    fontWeight: "900",
+    fontSize: 12,
+    textTransform: "uppercase",
   },
   addedRow: {
     flexDirection: "row",
@@ -622,25 +650,31 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   addedButtonText: {
-    color: "#5ad48a",
+    ...pixelFont,
+    color: RETRO.green,
     fontWeight: "700",
     fontSize: 14,
   },
   footer: {
     paddingHorizontal: 20,
     paddingTop: 12,
-    borderTopWidth: 1,
-    borderColor: "#1d2940",
+    borderTopWidth: 3,
+    borderColor: RETRO.ink,
   },
   discardButton: {
     paddingVertical: 12,
     alignItems: "center",
   },
   discardButtonText: {
-    color: "#8a9bb8",
+    ...pixelFont,
+    color: RETRO.muted,
     fontSize: 14,
+    textTransform: "uppercase",
   },
   buttonPressed: {
-    opacity: 0.7,
+    opacity: 0.85,
+    transform: [{ translateX: 2 }, { translateY: 2 }],
   },
 });
+
+let styles = createStyles();

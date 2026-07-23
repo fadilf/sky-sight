@@ -1,13 +1,13 @@
-/** The Dex tab is a stack: the bento gallery, plus the genus knowledge base. */
+/** The Dex tab is a stack: the bento gallery and sighting detail. */
 export type DexStackParamList = {
   DexGallery: undefined;
-  GenusGuide: undefined;
   SightingDetail: { sightingId: string };
 };
 
-/** The three bottom-bar destinations. */
+/** Bottom-bar destinations. */
 export type RootTabParamList = {
   DexTab: undefined;
+  GenusTab: undefined;
   MapTab: undefined;
   CameraTab: undefined;
 };

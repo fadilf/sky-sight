@@ -3,12 +3,14 @@ import {
   Modal,
   Pressable,
   StyleSheet,
-  Text,
   View,
 } from "react-native";
+import { Text } from "./RetroText";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { WebView } from "react-native-webview";
 import type { GeoPoint } from "../classification/types";
+import { headingFont, pixelButton, pixelFont, RETRO } from "../theme/retro";
+import { usePaletteStyleRefresh } from "../theme/ThemeProvider";
 import { formatCoords } from "../utils/geo";
 
 export interface MapPickerModalProps {
@@ -33,6 +35,7 @@ export function MapPickerModal({
   onPick,
   onCancel,
 }: MapPickerModalProps) {
+  usePaletteStyleRefresh(() => { styles = createStyles(); });
   const insets = useSafeAreaInsets();
   const webRef = useRef<WebView | null>(null);
   const [selected, setSelected] = useState<GeoPoint | null>(initial ?? null);
@@ -126,8 +129,8 @@ export function MapPickerModal({
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: "#0b1220" },
+const createStyles = () => StyleSheet.create({
+  container: { flex: 1, backgroundColor: RETRO.background },
   web: { flex: 1 },
   header: {
     position: "absolute",
@@ -139,46 +142,52 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   headerText: {
-    color: "#0b1220",
+    ...headingFont,
+    color: RETRO.ink,
     fontSize: 13,
     fontWeight: "700",
-    backgroundColor: "rgba(230,237,247,0.92)",
+    backgroundColor: RETRO.paper,
     paddingHorizontal: 12,
     paddingVertical: 6,
-    borderRadius: 14,
+    borderRadius: 1,
+    borderWidth: 3,
+    borderColor: RETRO.ink,
     overflow: "hidden",
   },
   footer: {
-    backgroundColor: "#0b1220",
+    backgroundColor: RETRO.background,
     paddingHorizontal: 16,
     paddingTop: 12,
-    borderTopWidth: 1,
-    borderColor: "#1d2940",
+    borderTopWidth: 4,
+    borderColor: RETRO.ink,
     gap: 12,
   },
   coords: {
-    color: "#e6edf7",
+    ...pixelFont,
+    color: RETRO.paper,
     fontSize: 15,
     fontWeight: "600",
     textAlign: "center",
   },
   buttonRow: { flexDirection: "row", gap: 12 },
   cancelButton: {
+    ...pixelButton,
     flex: 1,
     paddingVertical: 13,
-    borderRadius: 10,
     alignItems: "center",
-    backgroundColor: "#141d2f",
+    backgroundColor: RETRO.panel,
   },
-  cancelText: { color: "#c1cbdd", fontWeight: "700", fontSize: 15 },
+  cancelText: { ...pixelFont, color: RETRO.paper, fontWeight: "900", fontSize: 13, textTransform: "uppercase" },
   useButton: {
+    ...pixelButton,
     flex: 2,
     paddingVertical: 13,
-    borderRadius: 10,
     alignItems: "center",
-    backgroundColor: "#5a86d4",
+    backgroundColor: RETRO.yellow,
   },
-  useText: { color: "#0b1220", fontWeight: "700", fontSize: 15 },
+  useText: { ...pixelFont, color: RETRO.ink, fontWeight: "900", fontSize: 13, textTransform: "uppercase" },
   disabled: { opacity: 0.4 },
-  pressed: { opacity: 0.7 },
+  pressed: { transform: [{ translateX: 2 }, { translateY: 2 }] },
 });
+
+let styles = createStyles();
