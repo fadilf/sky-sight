@@ -67,7 +67,7 @@
         {
           "image": "./assets/icon.png",
           "resizeMode": "contain",
-          "backgroundColor": "#ffffff",
+          "backgroundColor": "#17475b",
           "imageWidth": 200
         }
       ]

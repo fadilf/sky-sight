@@ -12,6 +12,7 @@ import {
 import { Text } from "../components/RetroText";
 import { PosterizedDexImage } from "../components/PosterizedDexImage";
 import { PixelIcon } from "../components/PixelIcon";
+import { SkySightLogo } from "../components/SkySightLogo";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { DexStackParamList } from "../navigation/types";
 import { formatObservation } from "../taxonomy";
@@ -131,7 +132,7 @@ export function DexGalleryScreen({ navigation }: Props) {
       <View style={[styles.header, { paddingTop: insets.top + 12 }]}>
         <View>
           <View style={styles.titleRow}>
-            <View style={[styles.statusLight, { backgroundColor: colors.red, borderColor: colors.ink }]} />
+            <SkySightLogo size={34} />
             <Text style={[styles.title, { color: colors.paper }]}>SKY SIGHT</Text>
           </View>
           <Text style={[styles.subtitle, { color: colors.muted }]}>CLOUDDEX // FIELD UNIT</Text>
@@ -421,13 +422,6 @@ const createStyles = () => StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 9,
-  },
-  statusLight: {
-    width: 14,
-    height: 14,
-    backgroundColor: RETRO.red,
-    borderWidth: 3,
-    borderColor: RETRO.ink,
   },
   subtitle: {
     ...pixelFont,

@@ -6,7 +6,7 @@
   <rect width="256" height="256" fill="#17475b"/>
 
   <!-- Camera viewfinder corners -->
-  <g fill="#81d4ed">
+  <g fill="#fbfff7">
     <path d="M32 96V32h64v16H48v48z"/>
     <path d="M160 32h64v64h-16V48h-48z"/>
     <path d="M32 160h16v48h48v16H32z"/>

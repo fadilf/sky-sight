@@ -19,6 +19,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import type { DexStackParamList, RootTabParamList } from "./src/navigation/types";
 import { PixelIcon, type PixelIconName } from "./src/components/PixelIcon";
 import { RetroSvgIcon } from "./src/components/RetroSvgIcon";
+import { SkySightLogo } from "./src/components/SkySightLogo";
 import { CaptureScreen } from "./src/screens/CaptureScreen";
 import { DexGalleryScreen } from "./src/screens/DexGalleryScreen";
 import { GenusGuideScreen } from "./src/screens/GenusGuideScreen";
@@ -138,6 +139,9 @@ function AppNavigation() {
               paddingTop: 6,
             },
             tabBarIcon: ({ color, size }) => {
+              if (route.name === "DexTab") {
+                return <SkySightLogo size={size} />;
+              }
               const icon = TAB_ICONS[route.name];
               return icon ? (
                 <PixelIcon name={icon} size={size} color={color} />
