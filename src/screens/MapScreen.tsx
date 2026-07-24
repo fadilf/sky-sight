@@ -21,7 +21,7 @@ import { getLatestRadar, type GeoPoint, type RadarOverlay } from "../weather";
 import { PredictionCard } from "../components/PredictionCard";
 import { RetroSvgIcon } from "../components/RetroSvgIcon";
 import { headingFont, pixelButton, pixelFont, RETRO } from "../theme/retro";
-import { usePaletteStyleRefresh } from "../theme/ThemeProvider";
+import { useAppTheme, usePaletteStyleRefresh } from "../theme/ThemeProvider";
 import {
   CircularMarkerSnapshot,
   SightingMarker,
@@ -80,6 +80,7 @@ const regionForPoints = (
 
 export function MapScreen() {
   usePaletteStyleRefresh(() => { styles = createStyles(); });
+  const { colors } = useAppTheme();
   const insets = useSafeAreaInsets();
   const [sightings, setSightings] = useState<LocatedSighting[]>([]);
   const [mapRegion, setMapRegion] = useState<Region | null>(null);
@@ -220,7 +221,7 @@ export function MapScreen() {
   if (!GOOGLE_MAPS_KEY) {
     return (
       <View style={[styles.container, styles.center, styles.placeholder]}>
-        <RetroSvgIcon name="map" size={48} color="#5a86d4" />
+        <RetroSvgIcon name="map" size={48} color={colors.sky} />
         <Text style={styles.placeholderTitle}>Map unavailable</Text>
         <Text style={styles.placeholderBody}>
           The map needs a Google Maps API key. Add one to enable it — your
@@ -233,7 +234,7 @@ export function MapScreen() {
   if (!mapRegion) {
     return (
       <View style={[styles.container, styles.center]}>
-        <ActivityIndicator color="#5a86d4" />
+        <ActivityIndicator color={colors.sky} />
       </View>
     );
   }
@@ -287,7 +288,7 @@ export function MapScreen() {
           <RetroSvgIcon
             name="compass"
             size={24}
-            color="#e6edf7"
+            color={colors.paper}
             style={{ transform: [{ rotate: `${-heading}deg` }] }}
           />
         </Pressable>
@@ -305,12 +306,12 @@ export function MapScreen() {
         ]}
       >
         {radarLoading ? (
-          <ActivityIndicator size="small" color="#e6edf7" />
+          <ActivityIndicator size="small" color={colors.paper} />
         ) : (
           <RetroSvgIcon
             name="radar"
             size={24}
-            color={radarOn ? "#0b1220" : "#e6edf7"}
+            color={radarOn ? colors.ink : colors.paper}
           />
         )}
       </Pressable>
@@ -369,7 +370,7 @@ const createStyles = () => StyleSheet.create({
     borderRadius: 2,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "rgba(24, 36, 66, 0.92)",
+    backgroundColor: withAlpha(RETRO.background, 0.92),
   },
   radarToggle: {
     ...pixelButton,
@@ -380,7 +381,7 @@ const createStyles = () => StyleSheet.create({
     borderRadius: 2,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "rgba(24, 36, 66, 0.92)",
+    backgroundColor: withAlpha(RETRO.background, 0.92),
   },
   radarToggleOn: {
     backgroundColor: RETRO.yellow,
@@ -394,7 +395,7 @@ const createStyles = () => StyleSheet.create({
     justifyContent: "center",
     paddingHorizontal: 12,
     borderRadius: 2,
-    backgroundColor: "rgba(24, 36, 66, 0.92)",
+    backgroundColor: withAlpha(RETRO.background, 0.92),
   },
   radarCaptionText: {
     ...pixelFont,
@@ -406,8 +407,16 @@ const createStyles = () => StyleSheet.create({
     top: 0,
     left: 0,
     right: 0,
-    backgroundColor: "rgba(11, 18, 32, 0.4)",
+    backgroundColor: withAlpha(RETRO.ink, 0.4),
   },
 });
 
 let styles = createStyles();
+
+function withAlpha(hex: string, alpha: number) {
+  const value = hex.replace("#", "");
+  const channels = value.length === 3
+    ? value.split("").map((part) => parseInt(part + part, 16))
+    : [value.slice(0, 2), value.slice(2, 4), value.slice(4, 6)].map((part) => parseInt(part, 16));
+  return `rgba(${channels.join(", ")}, ${alpha})`;
+}

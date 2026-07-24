@@ -86,7 +86,7 @@ export function PredictionCard({ point, bottomInset }: Props) {
         <View style={styles.bodyWrap}>
           {state.status === "loading" ? (
             <View style={styles.centerRow}>
-              <ActivityIndicator size="small" color="#5a86d4" />
+              <ActivityIndicator size="small" color={RETRO.sky} />
               <Text style={styles.muted}>Reading the forecast…</Text>
             </View>
           ) : state.status === "error" ? (
@@ -195,7 +195,7 @@ const createStyles = () => StyleSheet.create({
     position: "absolute",
     left: 12,
     right: 12,
-    backgroundColor: "rgba(38, 54, 95, 0.96)",
+    backgroundColor: withAlpha(RETRO.panel, 0.96),
     overflow: "hidden",
   },
   header: {
@@ -314,3 +314,11 @@ const createStyles = () => StyleSheet.create({
 });
 
 let styles = createStyles();
+
+function withAlpha(hex: string, alpha: number) {
+  const value = hex.replace("#", "");
+  const channels = value.length === 3
+    ? value.split("").map((part) => parseInt(part + part, 16))
+    : [value.slice(0, 2), value.slice(2, 4), value.slice(4, 6)].map((part) => parseInt(part, 16));
+  return `rgba(${channels.join(", ")}, ${alpha})`;
+}

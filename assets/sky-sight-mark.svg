@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-labelledby="title desc">
+  <title id="title">Sky Sight cloud viewfinder mark</title>
+  <desc id="desc">A pixel-style cream cloud framed by a cyan camera viewfinder on a dark blue field.</desc>
+
+  <!-- The 8 px grid keeps this legible at small app-icon sizes. -->
+  <rect width="256" height="256" fill="#17475b"/>
+
+  <!-- Camera viewfinder corners -->
+  <g fill="#81d4ed">
+    <path d="M32 96V32h64v16H48v48z"/>
+    <path d="M160 32h64v64h-16V48h-48z"/>
+    <path d="M32 160h16v48h48v16H32z"/>
+    <path d="M208 160h16v64h-64v-16h48z"/>
+  </g>
+
+  <!-- Offset shadow and pixel cloud -->
+  <path fill="#10283b" d="M72 176v-16h16v-24h16v-16h16V96h40v16h24v16h16v24h16v24h-16v16H72z"/>
+  <path fill="#efffe9" d="M56 160v-16h16v-24h16v-16h16V80h40v16h24v16h16v24h16v24h-16v16H56z"/>
+
+  <!-- Sunlit cloud pixels -->
+  <path fill="#fbfff7" d="M104 104h16V88h32v16h24v16h16v24h-16v-16h-24v-16h-32v16h-16z"/>
+  <path fill="#f5cf5c" d="M72 144h16v16H72zm16 16h16v16H88z"/>
+
+  <!-- Lens target -->
+  <rect x="120" y="136" width="16" height="16" fill="#28677a"/>
+</svg>

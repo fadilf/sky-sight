@@ -198,6 +198,11 @@ export function CaptureScreen() {
     const photo = await cameraRef.current?.takePictureAsync({
       quality: 0.7,
       exif: true,
+      // Expo's Android shutter click only checks the media-volume stream, so it
+      // can still play while the phone is in silent or vibrate mode. Keep the
+      // visual shutter animation as feedback and leave sound entirely to the
+      // device's camera policy.
+      shutterSound: false,
     });
     if (photo?.uri) addShots([{ uri: photo.uri, exif: photo.exif }]);
   };
