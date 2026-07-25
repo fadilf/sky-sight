@@ -1,14 +1,20 @@
 import { useFocusEffect } from "@react-navigation/native";
 import { useCallback, useState } from "react";
-import { ScrollView, StyleSheet, Text, View } from "react-native";
+import { ScrollView, StyleSheet, View } from "react-native";
+import { Text } from "../components/RetroText";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   type CollectionStats,
   getCollectedKeys,
   getStats,
 } from "../storage/collection";
 import { allTaxa, taxonKey, taxonomy } from "../taxonomy";
+import { headingFont, pixelFont, pixelPanel, RETRO } from "../theme/retro";
+import { usePaletteStyleRefresh } from "../theme/ThemeProvider";
 
 export function GenusGuideScreen() {
+  usePaletteStyleRefresh(() => { styles = createStyles(); });
+  const insets = useSafeAreaInsets();
   const [collected, setCollected] = useState<Set<string>>(new Set());
   const [stats, setStats] = useState<CollectionStats>({
     totalSightings: 0,
@@ -37,10 +43,17 @@ export function GenusGuideScreen() {
 
   return (
     <View style={styles.container}>
+      <View style={[styles.header, { paddingTop: insets.top + 12 }]}>
+        <Text style={styles.headerTitle}>CLOUD GENERA</Text>
+        <Text style={styles.headerSubtitle}>FIELD GUIDE // WMO ATLAS</Text>
+      </View>
       <ScrollView contentContainerStyle={styles.content}>
-        <Text style={styles.summary}>
-          {stats.uniqueTaxa} / {allTaxa.length} taxa collected
-        </Text>
+        <View style={styles.progressPanel}>
+          <Text style={styles.progressLabel}>CLOUDDEX PROGRESS</Text>
+          <Text style={styles.summary}>
+            {String(stats.uniqueTaxa).padStart(3, "0")} / {String(allTaxa.length).padStart(3, "0")}
+          </Text>
+        </View>
         <Text style={styles.summaryHint}>
           Tap the Camera tab to identify clouds and unlock entries.
         </Text>
@@ -80,31 +93,66 @@ export function GenusGuideScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = () => StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "#0b1220",
+    backgroundColor: RETRO.background,
   },
   content: {
     padding: 16,
     paddingBottom: 32,
   },
-  summary: {
-    color: "#e6edf7",
-    fontSize: 18,
+  header: {
+    paddingHorizontal: 20,
+    paddingBottom: 14,
+    borderBottomWidth: 3,
+    borderBottomColor: RETRO.ink,
+  },
+  headerTitle: {
+    ...headingFont,
+    color: RETRO.paper,
+    fontSize: 19,
+    letterSpacing: 1,
+  },
+  headerSubtitle: {
+    ...pixelFont,
+    color: RETRO.muted,
+    fontSize: 10,
     fontWeight: "700",
+    letterSpacing: 1.2,
+    marginTop: 5,
+  },
+  progressPanel: {
+    ...pixelPanel,
+    backgroundColor: RETRO.panel,
+    padding: 14,
+  },
+  progressLabel: {
+    ...headingFont,
+    color: RETRO.yellow,
+    fontSize: 10,
+    fontWeight: "900",
+    letterSpacing: 1.5,
+  },
+  summary: {
+    ...headingFont,
+    color: RETRO.paper,
+    fontSize: 24,
+    fontWeight: "900",
+    marginTop: 5,
   },
   summaryHint: {
-    color: "#8a9bb8",
-    fontSize: 13,
-    marginTop: 2,
+    ...pixelFont,
+    color: RETRO.muted,
+    fontSize: 11,
+    marginTop: 14,
     marginBottom: 16,
   },
   row: {
-    backgroundColor: "#141d2f",
-    borderRadius: 12,
+    ...pixelPanel,
+    backgroundColor: RETRO.panel,
     padding: 16,
-    marginBottom: 10,
+    marginBottom: 14,
   },
   rowUncollected: {
     opacity: 0.55,
@@ -120,42 +168,49 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   genusName: {
-    color: "#e6edf7",
+    ...pixelFont,
+    color: RETRO.paper,
     fontSize: 18,
-    fontWeight: "600",
+    fontWeight: "normal",
+    textTransform: "uppercase",
   },
   collectedBadge: {
-    color: "#5fbf8f",
+    ...pixelFont,
+    color: RETRO.green,
     fontSize: 11,
     fontWeight: "700",
   },
   lockedBadge: {
-    color: "#6b7a96",
+    ...pixelFont,
+    color: RETRO.muted,
     fontSize: 11,
     fontWeight: "600",
   },
   abbreviation: {
-    color: "#5a86d4",
+    ...pixelFont,
+    color: RETRO.yellow,
     fontSize: 14,
-    fontWeight: "600",
+    fontWeight: "900",
   },
   altitude: {
-    color: "#8a9bb8",
+    ...pixelFont,
+    color: RETRO.sky,
     fontSize: 11,
     marginTop: 4,
     letterSpacing: 1,
   },
   description: {
-    color: "#c1cbdd",
+    color: RETRO.paper,
     fontSize: 13,
     marginTop: 6,
     lineHeight: 18,
   },
   significance: {
-    color: "#9fb0cc",
+    color: RETRO.muted,
     fontSize: 12,
     marginTop: 8,
-    fontStyle: "italic",
     lineHeight: 17,
   },
 });
+
+let styles = createStyles();

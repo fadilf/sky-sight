@@ -1,61 +1,66 @@
-import { Ionicons } from "@expo/vector-icons";
+import {
+  PixelifySans_400Regular,
+  PixelifySans_500Medium,
+  PixelifySans_600SemiBold,
+  PixelifySans_700Bold,
+} from "@expo-google-fonts/pixelify-sans";
+import {
+  Silkscreen_400Regular,
+  Silkscreen_700Bold,
+} from "@expo-google-fonts/silkscreen";
 import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
 import { DarkTheme, NavigationContainer } from "@react-navigation/native";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import { StatusBar } from "expo-status-bar";
-import { useEffect } from "react";
+import { useFonts } from "expo-font";
+import { useEffect, useMemo } from "react";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import type { DexStackParamList, RootTabParamList } from "./src/navigation/types";
+import { PixelIcon, type PixelIconName } from "./src/components/PixelIcon";
+import { RetroSvgIcon } from "./src/components/RetroSvgIcon";
+import { SkySightLogo } from "./src/components/SkySightLogo";
 import { CaptureScreen } from "./src/screens/CaptureScreen";
 import { DexGalleryScreen } from "./src/screens/DexGalleryScreen";
 import { GenusGuideScreen } from "./src/screens/GenusGuideScreen";
 import { MapScreen } from "./src/screens/MapScreen";
 import { SightingDetailScreen } from "./src/screens/SightingDetailScreen";
 import { initCollection } from "./src/storage/collection";
+import { headingFont } from "./src/theme/retro";
+import { ThemeProvider, useAppTheme } from "./src/theme/ThemeProvider";
 
 const Tab = createBottomTabNavigator<RootTabParamList>();
 const DexStack = createNativeStackNavigator<DexStackParamList>();
 
-const theme = {
-  ...DarkTheme,
-  colors: {
-    ...DarkTheme.colors,
-    background: "#0b1220",
-    card: "#0b1220",
-    border: "#1d2940",
-    primary: "#5a86d4",
-    text: "#e6edf7",
-  },
-};
-
 const TAB_ICONS: Record<
   keyof RootTabParamList,
-  keyof typeof Ionicons.glyphMap
+  PixelIconName | null
 > = {
-  DexTab: "albums",
-  MapTab: "map",
+  DexTab: "album",
+  GenusTab: "book-open",
+  MapTab: null,
   CameraTab: "camera",
 };
 
 function DexStackNavigator() {
+  const { colors } = useAppTheme();
   return (
     <DexStack.Navigator
       screenOptions={{
-        headerStyle: { backgroundColor: "#0b1220" },
-        headerTintColor: "#e6edf7",
-        headerShadowVisible: false,
+        headerStyle: { backgroundColor: colors.background },
+        headerTintColor: colors.paper,
+        headerShadowVisible: true,
+        headerTitleStyle: {
+          fontFamily: headingFont.fontFamily,
+          fontWeight: "normal",
+          fontSize: 16,
+        },
       }}
     >
       <DexStack.Screen
         name="DexGallery"
         component={DexGalleryScreen}
         options={{ headerShown: false }}
-      />
-      <DexStack.Screen
-        name="GenusGuide"
-        component={GenusGuideScreen}
-        options={{ title: "Cloud Genera" }}
       />
       <DexStack.Screen
         name="SightingDetail"
@@ -67,39 +72,94 @@ function DexStackNavigator() {
 }
 
 export default function App() {
+  const [fontsLoaded, fontError] = useFonts({
+    ...PixelIcon.font,
+    Silkscreen_400Regular,
+    Silkscreen_700Bold,
+    PixelifySans_400Regular,
+    PixelifySans_500Medium,
+    PixelifySans_600SemiBold,
+    PixelifySans_700Bold,
+  });
+
   useEffect(() => {
     initCollection().catch((e) => {
       if (__DEV__) console.warn("[app] Failed to init collection:", e);
     });
   }, []);
 
+  if (!fontsLoaded && !fontError) return null;
+
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <SafeAreaProvider>
-        <StatusBar style="light" />
-        <NavigationContainer theme={theme}>
+        <ThemeProvider>
+          <AppNavigation />
+        </ThemeProvider>
+      </SafeAreaProvider>
+    </GestureHandlerRootView>
+  );
+}
+
+function AppNavigation() {
+  const { colors } = useAppTheme();
+  const theme = useMemo(() => ({
+    ...DarkTheme,
+    colors: {
+      ...DarkTheme.colors,
+      background: colors.background,
+      card: colors.background,
+      border: colors.ink,
+      primary: colors.yellow,
+      text: colors.paper,
+    },
+  }), [colors]);
+
+  return (
+    <>
+      <StatusBar style="light" />
+      <NavigationContainer theme={theme}>
         <Tab.Navigator
           screenOptions={({ route }) => ({
             headerShown: false,
-            tabBarActiveTintColor: "#5a86d4",
-            tabBarInactiveTintColor: "#8a9bb8",
-            tabBarStyle: {
-              backgroundColor: "#0b1220",
-              borderTopColor: "#1d2940",
+            tabBarActiveTintColor: colors.yellow,
+            tabBarInactiveTintColor: colors.muted,
+            tabBarLabelStyle: {
+              fontFamily: "PixelifySans_700Bold",
+              fontSize: 10,
+              fontWeight: "normal",
+              textTransform: "uppercase",
+              letterSpacing: 1,
             },
-            tabBarIcon: ({ color, size }) => (
-              <Ionicons
-                name={TAB_ICONS[route.name]}
-                size={size}
-                color={color}
-              />
-            ),
+            tabBarStyle: {
+              backgroundColor: colors.background,
+              borderTopColor: colors.ink,
+              borderTopWidth: 4,
+              height: 68,
+              paddingTop: 6,
+            },
+            tabBarIcon: ({ color, size }) => {
+              if (route.name === "DexTab") {
+                return <SkySightLogo size={size} />;
+              }
+              const icon = TAB_ICONS[route.name];
+              return icon ? (
+                <PixelIcon name={icon} size={size} color={color} />
+              ) : (
+                <RetroSvgIcon name="map" size={size} color={color} />
+              );
+            },
           })}
         >
           <Tab.Screen
             name="DexTab"
             component={DexStackNavigator}
             options={{ title: "Dex" }}
+          />
+          <Tab.Screen
+            name="GenusTab"
+            component={GenusGuideScreen}
+            options={{ title: "Genera" }}
           />
           <Tab.Screen
             name="MapTab"
@@ -111,9 +171,8 @@ export default function App() {
             component={CaptureScreen}
             options={{ title: "Camera" }}
           />
-          </Tab.Navigator>
-        </NavigationContainer>
-      </SafeAreaProvider>
-    </GestureHandlerRootView>
+        </Tab.Navigator>
+      </NavigationContainer>
+    </>
   );
 }

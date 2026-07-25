@@ -1,22 +1,24 @@
-import { Ionicons } from "@expo/vector-icons";
 import { useEffect, useState } from "react";
 import {
   ActivityIndicator,
   Pressable,
   ScrollView,
   StyleSheet,
-  Text,
   View,
 } from "react-native";
+import { Text } from "./RetroText";
 import { getCollectedKeys } from "../storage/collection";
 import { getGenus, getRarityTier, taxonKey } from "../taxonomy";
 import type { RarityId } from "../taxonomy/types";
+import { headingFont, pixelFont, pixelPanel, RETRO } from "../theme/retro";
+import { usePaletteStyleRefresh } from "../theme/ThemeProvider";
 import {
   predictClouds,
   weather,
   type CloudPrediction,
   type GeoPoint,
 } from "../weather";
+import { PixelIcon } from "./PixelIcon";
 
 interface Props {
   /** User's location; null until a fix is available (no card without it). */
@@ -36,6 +38,7 @@ type State =
  * spotting (goal 3). Genera not yet in the dex are flagged to nudge collection.
  */
 export function PredictionCard({ point, bottomInset }: Props) {
+  usePaletteStyleRefresh(() => { styles = createStyles(); });
   const [state, setState] = useState<State>({ status: "loading" });
   const [expanded, setExpanded] = useState(true);
 
@@ -70,12 +73,12 @@ export function PredictionCard({ point, bottomInset }: Props) {
   return (
     <View style={[styles.card, { bottom: bottomInset + 12 }]}>
       <Pressable style={styles.header} onPress={() => setExpanded((e) => !e)}>
-        <Ionicons name="partly-sunny" size={16} color="#5a86d4" />
-        <Text style={styles.headerTitle}>What you might see</Text>
-        <Ionicons
+        <PixelIcon name="cloud-sun" size={24} color={RETRO.yellow} />
+        <Text style={styles.headerTitle}>RADAR // NEXT ENCOUNTERS</Text>
+        <PixelIcon
           name={expanded ? "chevron-down" : "chevron-up"}
           size={16}
-          color="#8a9bb8"
+          color={RETRO.muted}
         />
       </Pressable>
 
@@ -83,7 +86,7 @@ export function PredictionCard({ point, bottomInset }: Props) {
         <View style={styles.bodyWrap}>
           {state.status === "loading" ? (
             <View style={styles.centerRow}>
-              <ActivityIndicator size="small" color="#5a86d4" />
+              <ActivityIndicator size="small" color={RETRO.sky} />
               <Text style={styles.muted}>Reading the forecast…</Text>
             </View>
           ) : state.status === "error" ? (
@@ -186,15 +189,13 @@ function rarityColor(id: RarityId): string {
   }
 }
 
-const styles = StyleSheet.create({
+const createStyles = () => StyleSheet.create({
   card: {
+    ...pixelPanel,
     position: "absolute",
     left: 12,
     right: 12,
-    borderRadius: 14,
-    backgroundColor: "rgba(11, 18, 32, 0.92)",
-    borderWidth: 1,
-    borderColor: "#1d2940",
+    backgroundColor: withAlpha(RETRO.panel, 0.96),
     overflow: "hidden",
   },
   header: {
@@ -206,13 +207,15 @@ const styles = StyleSheet.create({
   },
   headerTitle: {
     flex: 1,
-    color: "#e6edf7",
-    fontSize: 14,
-    fontWeight: "700",
+    color: RETRO.paper,
+    fontSize: 12,
+    fontWeight: "900",
+    letterSpacing: 0.7,
+    ...headingFont,
   },
   bodyWrap: {
-    borderTopWidth: 1,
-    borderColor: "#1d2940",
+    borderTopWidth: 3,
+    borderColor: RETRO.ink,
   },
   centerRow: {
     flexDirection: "row",
@@ -221,9 +224,10 @@ const styles = StyleSheet.create({
     padding: 14,
   },
   muted: {
-    color: "#8a9bb8",
+    color: RETRO.muted,
     fontSize: 13,
     padding: 14,
+    ...pixelFont,
   },
   list: {
     maxHeight: 220,
@@ -231,8 +235,8 @@ const styles = StyleSheet.create({
   row: {
     paddingHorizontal: 14,
     paddingVertical: 10,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderColor: "#1d2940",
+    borderBottomWidth: 2,
+    borderColor: RETRO.ink,
   },
   rowHead: {
     flexDirection: "row",
@@ -241,10 +245,11 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   genusName: {
-    color: "#e6edf7",
+    color: RETRO.paper,
     fontSize: 15,
     fontWeight: "600",
     flexShrink: 1,
+    ...pixelFont,
   },
   rowBadges: {
     flexDirection: "row",
@@ -252,52 +257,68 @@ const styles = StyleSheet.create({
     gap: 5,
   },
   pill: {
-    borderRadius: 6,
+    borderRadius: 1,
+    borderWidth: 2,
+    borderColor: RETRO.ink,
     paddingHorizontal: 7,
     paddingVertical: 2,
   },
   newPill: {
-    backgroundColor: "#5ad48a",
+    backgroundColor: RETRO.green,
   },
   newPillText: {
-    color: "#0b1220",
+    color: RETRO.ink,
     fontSize: 11,
     fontWeight: "700",
+    ...pixelFont,
   },
   rarityPillText: {
-    color: "#e6edf7",
+    color: RETRO.white,
     fontSize: 11,
     fontWeight: "700",
+    ...pixelFont,
   },
   likelyPill: {
-    backgroundColor: "#5a86d4",
+    backgroundColor: RETRO.sky,
   },
   likelyPillText: {
-    color: "#0b1220",
+    color: RETRO.ink,
     fontSize: 11,
     fontWeight: "700",
     textTransform: "capitalize",
+    ...pixelFont,
   },
   possiblePill: {
-    backgroundColor: "#16223a",
-    borderWidth: 1,
-    borderColor: "#1d2940",
+    backgroundColor: RETRO.panelLight,
   },
   possiblePillText: {
-    color: "#9fb3d4",
+    color: RETRO.paper,
     fontSize: 11,
     fontWeight: "700",
     textTransform: "capitalize",
+    ...pixelFont,
   },
   rowMeta: {
-    color: "#5a86d4",
+    color: RETRO.yellow,
     fontSize: 12,
     marginTop: 4,
+    ...pixelFont,
   },
   rationale: {
-    color: "#c1cbdd",
+    color: RETRO.muted,
     fontSize: 12,
     lineHeight: 17,
     marginTop: 3,
+    ...pixelFont,
   },
 });
+
+let styles = createStyles();
+
+function withAlpha(hex: string, alpha: number) {
+  const value = hex.replace("#", "");
+  const channels = value.length === 3
+    ? value.split("").map((part) => parseInt(part + part, 16))
+    : [value.slice(0, 2), value.slice(2, 4), value.slice(4, 6)].map((part) => parseInt(part, 16));
+  return `rgba(${channels.join(", ")}, ${alpha})`;
+}

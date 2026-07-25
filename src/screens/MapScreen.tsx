@@ -1,4 +1,3 @@
-import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect } from "@react-navigation/native";
 import * as Location from "expo-location";
 import { useCallback, useMemo, useRef, useState } from "react";
@@ -6,16 +5,23 @@ import {
   ActivityIndicator,
   Pressable,
   StyleSheet,
-  Text,
   View,
 } from "react-native";
-import MapView, { UrlTile, type Region } from "react-native-maps";
+import { Text } from "../components/RetroText";
+import MapView, {
+  PROVIDER_GOOGLE,
+  UrlTile,
+  type Region,
+} from "react-native-maps";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { formatObservation } from "../taxonomy";
 import { getSightings, type Sighting } from "../storage/collection";
 import { formatRelativeTime } from "../utils/time";
 import { getLatestRadar, type GeoPoint, type RadarOverlay } from "../weather";
 import { PredictionCard } from "../components/PredictionCard";
+import { RetroSvgIcon } from "../components/RetroSvgIcon";
+import { headingFont, pixelButton, pixelFont, RETRO } from "../theme/retro";
+import { useAppTheme, usePaletteStyleRefresh } from "../theme/ThemeProvider";
 import {
   CircularMarkerSnapshot,
   SightingMarker,
@@ -73,9 +79,11 @@ const regionForPoints = (
 };
 
 export function MapScreen() {
+  usePaletteStyleRefresh(() => { styles = createStyles(); });
+  const { colors } = useAppTheme();
   const insets = useSafeAreaInsets();
   const [sightings, setSightings] = useState<LocatedSighting[]>([]);
-  const [initialRegion, setInitialRegion] = useState<Region | null>(null);
+  const [mapRegion, setMapRegion] = useState<Region | null>(null);
   const [userLocated, setUserLocated] = useState(false);
   // User's coordinates, kept for the "what you might see" forecast card.
   const [userPoint, setUserPoint] = useState<GeoPoint | null>(null);
@@ -114,11 +122,13 @@ export function MapScreen() {
       setUserPoint(point);
       // Empty map framed on the world default → ease over to the user instead.
       if (!hadSightings) {
-        mapRef.current?.animateToRegion({
+        const userRegion = {
           ...point,
           latitudeDelta: 0.5,
           longitudeDelta: 0.5,
-        });
+        };
+        setMapRegion(userRegion);
+        mapRef.current?.animateToRegion(userRegion);
       }
     } catch {
       // No location — the map still works framed on sightings alone.
@@ -133,7 +143,7 @@ export function MapScreen() {
     // on the location fix.
     if (!framedRef.current) {
       framedRef.current = true;
-      setInitialRegion(
+      setMapRegion(
         regionForPoints(
           located.map((s) => ({ latitude: s.latitude, longitude: s.longitude }))
         )
@@ -159,6 +169,14 @@ export function MapScreen() {
     mapRef.current?.animateCamera({ heading: 0, pitch: 0 });
     setHeading(0);
   }, []);
+
+  const handleRegionChangeComplete = useCallback(
+    (region: Region) => {
+      setMapRegion(region);
+      void syncHeading();
+    },
+    [syncHeading]
+  );
 
   // Toggle the radar layer. Frames go stale after ~10 min, so refetch the latest
   // every time it's switched on rather than caching across the session.
@@ -203,7 +221,7 @@ export function MapScreen() {
   if (!GOOGLE_MAPS_KEY) {
     return (
       <View style={[styles.container, styles.center, styles.placeholder]}>
-        <Ionicons name="map-outline" size={48} color="#5a86d4" />
+        <RetroSvgIcon name="map" size={48} color={colors.sky} />
         <Text style={styles.placeholderTitle}>Map unavailable</Text>
         <Text style={styles.placeholderBody}>
           The map needs a Google Maps API key. Add one to enable it — your
@@ -213,10 +231,10 @@ export function MapScreen() {
     );
   }
 
-  if (!initialRegion) {
+  if (!mapRegion) {
     return (
       <View style={[styles.container, styles.center]}>
-        <ActivityIndicator color="#5a86d4" />
+        <ActivityIndicator color={colors.sky} />
       </View>
     );
   }
@@ -226,12 +244,13 @@ export function MapScreen() {
       <MapView
         ref={mapRef}
         style={styles.map}
-        initialRegion={initialRegion}
+        provider={PROVIDER_GOOGLE}
+        region={mapRegion}
         showsUserLocation={userLocated}
         showsMyLocationButton={userLocated}
         showsCompass={false}
         toolbarEnabled={false}
-        onRegionChangeComplete={syncHeading}
+        onRegionChangeComplete={handleRegionChangeComplete}
       >
         {radarOn && radar && (
           <UrlTile
@@ -266,10 +285,10 @@ export function MapScreen() {
           accessibilityLabel="Align map to north"
           style={[styles.compass, { bottom: insets.bottom + 66 }]}
         >
-          <Ionicons
+          <RetroSvgIcon
             name="compass"
-            size={26}
-            color="#e6edf7"
+            size={24}
+            color={colors.paper}
             style={{ transform: [{ rotate: `${-heading}deg` }] }}
           />
         </Pressable>
@@ -287,12 +306,12 @@ export function MapScreen() {
         ]}
       >
         {radarLoading ? (
-          <ActivityIndicator size="small" color="#e6edf7" />
+          <ActivityIndicator size="small" color={colors.paper} />
         ) : (
-          <Ionicons
-            name="rainy"
-            size={22}
-            color={radarOn ? "#0b1220" : "#e6edf7"}
+          <RetroSvgIcon
+            name="radar"
+            size={24}
+            color={radarOn ? colors.ink : colors.paper}
           />
         )}
       </Pressable>
@@ -312,10 +331,10 @@ export function MapScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = () => StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "#0b1220",
+    backgroundColor: RETRO.background,
   },
   center: {
     alignItems: "center",
@@ -326,12 +345,15 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   placeholderTitle: {
-    color: "#e6edf7",
-    fontSize: 18,
-    fontWeight: "600",
+    ...headingFont,
+    color: RETRO.paper,
+    fontSize: 16,
+    fontWeight: "900",
+    textTransform: "uppercase",
   },
   placeholderBody: {
-    color: "#8a9bb8",
+    ...pixelFont,
+    color: RETRO.muted,
     fontSize: 14,
     textAlign: "center",
     lineHeight: 20,
@@ -340,51 +362,61 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   compass: {
+    ...pixelButton,
     position: "absolute",
     right: 16,
     width: 48,
     height: 48,
-    borderRadius: 24,
+    borderRadius: 2,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "rgba(11, 18, 32, 0.85)",
-    borderWidth: 1,
-    borderColor: "#1d2940",
+    backgroundColor: withAlpha(RETRO.background, 0.92),
   },
   radarToggle: {
+    ...pixelButton,
     position: "absolute",
     right: 16,
     width: 48,
     height: 48,
-    borderRadius: 24,
+    borderRadius: 2,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "rgba(11, 18, 32, 0.85)",
-    borderWidth: 1,
-    borderColor: "#1d2940",
+    backgroundColor: withAlpha(RETRO.background, 0.92),
   },
   radarToggleOn: {
-    backgroundColor: "#5a86d4",
-    borderColor: "#5a86d4",
+    backgroundColor: RETRO.yellow,
+    borderColor: RETRO.ink,
   },
   radarCaption: {
+    ...pixelButton,
     position: "absolute",
     right: 72,
     height: 48,
     justifyContent: "center",
     paddingHorizontal: 12,
-    borderRadius: 16,
-    backgroundColor: "rgba(11, 18, 32, 0.85)",
+    borderRadius: 2,
+    backgroundColor: withAlpha(RETRO.background, 0.92),
   },
   radarCaptionText: {
-    color: "#e6edf7",
-    fontSize: 12,
+    ...pixelFont,
+    color: RETRO.paper,
+    fontSize: 10,
   },
   statusBarScrim: {
     position: "absolute",
     top: 0,
     left: 0,
     right: 0,
-    backgroundColor: "rgba(11, 18, 32, 0.4)",
+    backgroundColor: withAlpha(RETRO.ink, 0.4),
   },
 });
+
+let styles = createStyles();
+
+function withAlpha(hex: string, alpha: number) {
+  const value = hex.replace("#", "");
+  const channels = value.length === 3
+    ? value.split("").map((part) => parseInt(part + part, 16))
+    : [value.slice(0, 2), value.slice(2, 4), value.slice(4, 6)].map((part) => parseInt(part, 16));
+  return `rgba(${channels.join(", ")}, ${alpha})`;
+}

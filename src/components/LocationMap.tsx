@@ -1,7 +1,10 @@
-import { Ionicons } from "@expo/vector-icons";
-import { StyleSheet, Text, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import MapView, { Marker, type Region } from "react-native-maps";
+import { pixelFont, RETRO } from "../theme/retro";
+import { usePaletteStyleRefresh } from "../theme/ThemeProvider";
 import { formatCoords } from "../utils/geo";
+import { Text } from "./RetroText";
+import { PixelIcon } from "./PixelIcon";
 
 /**
  * A small, non-interactive map locating a single point. Used inside the
@@ -16,10 +19,11 @@ export function LocationMap({
   latitude: number | null;
   longitude: number | null;
 }) {
+  usePaletteStyleRefresh(() => { styles = createStyles(); });
   if (latitude === null || longitude === null) {
     return (
       <View style={styles.empty}>
-        <Ionicons name="location-outline" size={22} color="#3a4a66" />
+        <PixelIcon name="map-pin" size={24} color={RETRO.muted} />
         <Text style={styles.emptyText}>No location recorded for this observation.</Text>
       </View>
     );
@@ -44,7 +48,7 @@ export function LocationMap({
           pitchEnabled={false}
           toolbarEnabled={false}
         >
-          <Marker coordinate={{ latitude, longitude }} pinColor="#5a86d4" />
+          <Marker coordinate={{ latitude, longitude }} pinColor={RETRO.red} />
         </MapView>
       </View>
       <Text style={styles.coords}>{formatCoords(latitude, longitude)}</Text>
@@ -52,18 +56,21 @@ export function LocationMap({
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = () => StyleSheet.create({
   mapWrap: {
     height: 160,
-    borderRadius: 12,
+    borderRadius: 1,
+    borderWidth: 3,
+    borderColor: RETRO.ink,
     overflow: "hidden",
-    backgroundColor: "#0b1220",
+    backgroundColor: RETRO.background,
   },
   map: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
   },
   coords: {
-    color: "#8a9bb8",
+    ...pixelFont,
+    color: RETRO.muted,
     fontSize: 13,
     marginTop: 8,
   },
@@ -73,8 +80,11 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   emptyText: {
-    color: "#6b7a96",
+    ...pixelFont,
+    color: RETRO.muted,
     fontSize: 13,
     flex: 1,
   },
 });
+
+let styles = createStyles();

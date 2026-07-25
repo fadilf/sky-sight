@@ -1,4 +1,3 @@
-import { Ionicons } from "@expo/vector-icons";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { useEffect, useState } from "react";
 import {
@@ -7,13 +6,14 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
-  Text,
   useWindowDimensions,
   View,
 } from "react-native";
+import { Text } from "../components/RetroText";
 import type { Detection } from "../classification/types";
 import { BoxedImage } from "../components/BoxedImage";
 import { Drawer } from "../components/Drawer";
+import { PixelIcon } from "../components/PixelIcon";
 import { LocationMap } from "../components/LocationMap";
 import { ZoomableImageViewer } from "../components/ZoomableImageViewer";
 import type { DexStackParamList } from "../navigation/types";
@@ -24,6 +24,8 @@ import {
   type Sighting,
 } from "../storage/collection";
 import { describeObservation, formatObservation, type TaxonInfo } from "../taxonomy";
+import { headingFont, pixelFont, pixelPanel, RETRO } from "../theme/retro";
+import { usePaletteStyleRefresh } from "../theme/ThemeProvider";
 
 // One distinct color per name component, reused for the underline in the name
 // line and the numbered circle in the breakdown list below it.
@@ -83,6 +85,7 @@ import { formatRelativeTime } from "../utils/time";
 type Props = NativeStackScreenProps<DexStackParamList, "SightingDetail">;
 
 export function SightingDetailScreen({ route }: Props) {
+  usePaletteStyleRefresh(() => { styles = createStyles(); });
   const { sightingId } = route.params;
   const { width } = useWindowDimensions();
   const [sighting, setSighting] = useState<Sighting | null>(null);
@@ -183,7 +186,7 @@ export function SightingDetailScreen({ route }: Props) {
         </View>
       ) : (
         <View style={[styles.noPhoto, { height: width * 0.6 }]}>
-          <Ionicons name="cloud-outline" size={48} color="#3a4a66" />
+          <PixelIcon name="cloud" size={48} color="#3a4a66" />
           <Text style={styles.noPhotoText}>No photos saved</Text>
         </View>
       )}
@@ -283,10 +286,10 @@ function ComponentItem({ info, index }: { info: TaxonInfo; index: number }) {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = () => StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "#0b1220",
+    backgroundColor: RETRO.background,
   },
   content: {
     paddingBottom: 32,
@@ -324,18 +327,21 @@ const styles = StyleSheet.create({
   counter: {
     position: "absolute",
     right: 12,
-    backgroundColor: "rgba(11,18,32,0.7)",
+    backgroundColor: "rgba(16,24,47,0.9)",
     paddingHorizontal: 8,
     paddingVertical: 3,
-    borderRadius: 10,
+    borderRadius: 2,
+    borderWidth: 2,
+    borderColor: RETRO.paper,
   },
   counterText: {
-    color: "#e6edf7",
-    fontSize: 12,
-    fontWeight: "600",
+    ...pixelFont,
+    color: RETRO.paper,
+    fontSize: 10,
+    fontWeight: "900",
   },
   noPhoto: {
-    backgroundColor: "#141d2f",
+    backgroundColor: RETRO.panel,
     alignItems: "center",
     justifyContent: "center",
     gap: 8,
@@ -348,33 +354,35 @@ const styles = StyleSheet.create({
     padding: 20,
   },
   title: {
-    color: "#e6edf7",
-    fontSize: 24,
-    fontWeight: "700",
+    ...headingFont,
+    color: RETRO.paper,
+    fontSize: 21,
+    fontWeight: "900",
     textTransform: "capitalize",
   },
   meta: {
-    color: "#8a9bb8",
-    fontSize: 13,
+    ...pixelFont,
+    color: RETRO.yellow,
+    fontSize: 11,
     marginTop: 4,
   },
   reasoningBox: {
-    backgroundColor: "#141d2f",
-    borderRadius: 12,
+    ...pixelPanel,
+    backgroundColor: RETRO.panel,
     padding: 14,
     marginTop: 16,
   },
   reasoning: {
-    color: "#c1cbdd",
-    fontSize: 14,
+    color: RETRO.paper,
+    fontSize: 13,
     lineHeight: 20,
-    fontStyle: "italic",
   },
   drawerSpacer: {
     marginTop: 24,
   },
   nameLine: {
-    color: "#c1cbdd",
+    ...pixelFont,
+    color: RETRO.paper,
     fontSize: 18,
     fontWeight: "600",
     lineHeight: 26,
@@ -389,7 +397,9 @@ const styles = StyleSheet.create({
   numberCircle: {
     width: 24,
     height: 24,
-    borderRadius: 12,
+    borderRadius: 2,
+    borderWidth: 2,
+    borderColor: RETRO.ink,
     alignItems: "center",
     justifyContent: "center",
     marginTop: 1,
@@ -408,25 +418,26 @@ const styles = StyleSheet.create({
     alignItems: "baseline",
   },
   componentName: {
-    color: "#e6edf7",
-    fontSize: 17,
-    fontWeight: "600",
+    ...pixelFont,
+    color: RETRO.paper,
+    fontSize: 15,
+    fontWeight: "900",
   },
   componentKind: {
-    color: "#5a86d4",
+    ...pixelFont,
+    color: RETRO.yellow,
     fontSize: 11,
     fontWeight: "700",
     textTransform: "uppercase",
     letterSpacing: 0.5,
   },
   etymology: {
-    color: "#9fb0cc",
+    color: RETRO.muted,
     fontSize: 12,
-    fontStyle: "italic",
     marginTop: 4,
   },
   componentDesc: {
-    color: "#c1cbdd",
+    color: RETRO.paper,
     fontSize: 13,
     lineHeight: 19,
     marginTop: 8,
@@ -446,15 +457,19 @@ const styles = StyleSheet.create({
     borderColor: "#1d2940",
   },
   guessName: {
-    color: "#c1cbdd",
+    ...pixelFont,
+    color: RETRO.paper,
     fontSize: 15,
     flex: 1,
     textTransform: "capitalize",
   },
   guessConfidence: {
-    color: "#8a9bb8",
+    ...pixelFont,
+    color: RETRO.yellow,
     fontSize: 13,
     fontWeight: "600",
   },
 });
+
+let styles = createStyles();
 

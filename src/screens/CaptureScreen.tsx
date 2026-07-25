@@ -1,8 +1,8 @@
-import { Ionicons } from "@expo/vector-icons";
 import { useIsFocused } from "@react-navigation/native";
 import { CameraView, useCameraPermissions, type CameraType } from "expo-camera";
 import * as ImagePicker from "expo-image-picker";
-import * as MediaLibrary from "expo-media-library";
+// SDK 57 moves the function-based API used below behind the legacy bridge.
+import * as MediaLibrary from "expo-media-library/legacy";
 import { useRef, useState } from "react";
 import {
   Image,
@@ -10,10 +10,10 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
-  Text,
   View,
   type GestureResponderEvent,
 } from "react-native";
+import { Text } from "../components/RetroText";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { classifier } from "../classification";
 import type {
@@ -27,8 +27,12 @@ import {
   type ConfirmedObservation,
 } from "../components/ConfirmObservationPanel";
 import { ResultPanel } from "../components/ResultPanel";
+import { PixelIcon } from "../components/PixelIcon";
+import { RetroSvgIcon } from "../components/RetroSvgIcon";
 import { addSighting, getCollectedKeys } from "../storage/collection";
 import { weather } from "../weather";
+import { headingFont, pixelButton, pixelFont, pixelPanel, RETRO } from "../theme/retro";
+import { usePaletteStyleRefresh } from "../theme/ThemeProvider";
 import {
   firstExifLocation,
   medianTimestamp,
@@ -113,6 +117,7 @@ async function resolveAssetLocations(
 }
 
 export function CaptureScreen() {
+  usePaletteStyleRefresh(() => { styles = createStyles(); });
   const insets = useSafeAreaInsets();
   const isFocused = useIsFocused();
   const [permission, requestPermission] = useCameraPermissions();
@@ -193,6 +198,11 @@ export function CaptureScreen() {
     const photo = await cameraRef.current?.takePictureAsync({
       quality: 0.7,
       exif: true,
+      // Expo's Android shutter click only checks the media-volume stream, so it
+      // can still play while the phone is in silent or vibrate mode. Keep the
+      // visual shutter animation as feedback and leave sound entirely to the
+      // device's camera policy.
+      shutterSound: false,
     });
     if (photo?.uri) addShots([{ uri: photo.uri, exif: photo.exif }]);
   };
@@ -383,7 +393,7 @@ export function CaptureScreen() {
                   onPress={() => removeShot(shot.uri)}
                   hitSlop={8}
                 >
-                  <Ionicons name="close" size={14} color="#fff" />
+                  <PixelIcon name="close" size={12} color="#fff" />
                 </Pressable>
               </View>
             ))}
@@ -418,7 +428,7 @@ export function CaptureScreen() {
           onPress={handlePickFromGallery}
           accessibilityLabel="Pick from gallery"
         >
-          <Ionicons name="images-outline" size={22} color="#e6edf7" />
+          <PixelIcon name="images" size={24} color="#e6edf7" />
         </Pressable>
         <Pressable
           style={({ pressed }) => [
@@ -438,7 +448,7 @@ export function CaptureScreen() {
           }}
           accessibilityLabel="Flip camera"
         >
-          <Ionicons name="camera-reverse-outline" size={22} color="#e6edf7" />
+          <RetroSvgIcon name="camera-switch" size={24} color="#e6edf7" />
         </Pressable>
       </View>
 
@@ -467,13 +477,13 @@ export function CaptureScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = () => StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: "#000",
   },
   preview: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
   },
   topBar: {
     position: "absolute",
@@ -486,31 +496,35 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
   },
   topTitle: {
-    color: "#fff",
-    fontSize: 18,
-    fontWeight: "700",
+    ...headingFont,
+    color: RETRO.paper,
+    fontSize: 16,
+    fontWeight: "900",
+    letterSpacing: 1,
     textShadowColor: "rgba(0,0,0,0.6)",
     textShadowRadius: 4,
   },
   topCount: {
-    color: "#fff",
-    fontSize: 14,
-    fontWeight: "600",
+    ...pixelFont,
+    color: RETRO.yellow,
+    fontSize: 12,
+    fontWeight: "900",
     textShadowColor: "rgba(0,0,0,0.6)",
     textShadowRadius: 4,
   },
   zoomPill: {
+    ...pixelPanel,
     position: "absolute",
     alignSelf: "center",
-    backgroundColor: "rgba(11, 18, 32, 0.7)",
-    borderRadius: 14,
+    backgroundColor: "rgba(24, 36, 66, 0.9)",
     paddingHorizontal: 12,
     paddingVertical: 5,
   },
   zoomPillText: {
-    color: "#fff",
-    fontSize: 13,
-    fontWeight: "700",
+    ...pixelFont,
+    color: RETRO.paper,
+    fontSize: 11,
+    fontWeight: "900",
   },
   tray: {
     position: "absolute",
@@ -531,8 +545,10 @@ const styles = StyleSheet.create({
   thumb: {
     width: 64,
     height: 64,
-    borderRadius: 8,
-    backgroundColor: "#1d2940",
+    borderRadius: 2,
+    borderWidth: 3,
+    borderColor: RETRO.ink,
+    backgroundColor: RETRO.panel,
   },
   thumbRemove: {
     position: "absolute",
@@ -546,15 +562,17 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   analyzeButton: {
-    backgroundColor: "#5a86d4",
+    ...pixelButton,
+    backgroundColor: RETRO.yellow,
     paddingVertical: 13,
-    borderRadius: 10,
     alignItems: "center",
   },
   analyzeButtonText: {
-    color: "#0b1220",
-    fontWeight: "700",
-    fontSize: 15,
+    ...pixelFont,
+    color: RETRO.ink,
+    fontWeight: "900",
+    fontSize: 13,
+    textTransform: "uppercase",
   },
   hint: {
     position: "absolute",
@@ -582,22 +600,23 @@ const styles = StyleSheet.create({
     paddingTop: 12,
   },
   sideButton: {
+    ...pixelButton,
     width: 52,
     height: 52,
-    borderRadius: 26,
-    backgroundColor: "rgba(11, 18, 32, 0.6)",
+    borderRadius: 2,
+    backgroundColor: "rgba(24, 36, 66, 0.88)",
     alignItems: "center",
     justifyContent: "center",
   },
   shutter: {
     width: 78,
     height: 78,
-    borderRadius: 39,
-    backgroundColor: "rgba(255,255,255,0.25)",
+    borderRadius: 4,
+    backgroundColor: RETRO.red,
     alignItems: "center",
     justifyContent: "center",
     borderWidth: 4,
-    borderColor: "#fff",
+    borderColor: RETRO.ink,
   },
   shutterPressed: {
     backgroundColor: "rgba(255,255,255,0.5)",
@@ -605,41 +624,46 @@ const styles = StyleSheet.create({
   shutterInner: {
     width: 56,
     height: 56,
-    borderRadius: 28,
-    backgroundColor: "#fff",
+    borderRadius: 2,
+    backgroundColor: RETRO.paper,
   },
   pressed: {
     opacity: 0.7,
   },
   permissionContainer: {
-    backgroundColor: "#0b1220",
+    backgroundColor: RETRO.background,
     paddingHorizontal: 32,
     alignItems: "center",
     justifyContent: "center",
   },
   permissionTitle: {
-    color: "#e6edf7",
-    fontSize: 22,
-    fontWeight: "700",
+    ...headingFont,
+    color: RETRO.paper,
+    fontSize: 19,
+    fontWeight: "900",
     marginBottom: 12,
     textAlign: "center",
   },
   permissionBody: {
-    color: "#c1cbdd",
+    ...pixelFont,
+    color: RETRO.muted,
     fontSize: 14,
     lineHeight: 20,
     textAlign: "center",
     marginBottom: 24,
   },
   primaryButton: {
-    backgroundColor: "#5a86d4",
+    ...pixelButton,
+    backgroundColor: RETRO.yellow,
     paddingVertical: 12,
     paddingHorizontal: 24,
-    borderRadius: 8,
   },
   primaryButtonText: {
-    color: "#0b1220",
-    fontWeight: "700",
-    fontSize: 14,
+    ...pixelFont,
+    color: RETRO.ink,
+    fontWeight: "900",
+    fontSize: 12,
   },
 });
+
+let styles = createStyles();

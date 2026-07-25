@@ -1,5 +1,7 @@
 import { useCallback, useRef } from "react";
 import { Image, StyleSheet, View } from "react-native";
+import { RETRO } from "../theme/retro";
+import { usePaletteStyleRefresh } from "../theme/ThemeProvider";
 import { Marker } from "react-native-maps";
 import { captureRef } from "react-native-view-shot";
 
@@ -22,6 +24,7 @@ export function CircularMarkerSnapshot({
   photoUri,
   onReady,
 }: CircularMarkerSnapshotProps) {
+  usePaletteStyleRefresh(() => { styles = createStyles(); });
   const ref = useRef<View>(null);
 
   const capture = useCallback(() => {
@@ -71,6 +74,7 @@ export function SightingMarker({
   title,
   description,
 }: Props) {
+  usePaletteStyleRefresh(() => { styles = createStyles(); });
   if (photoUri && markerImageUri) {
     return (
       <Marker
@@ -103,7 +107,7 @@ export function SightingMarker({
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = () => StyleSheet.create({
   snapshotStage: {
     position: "absolute",
     left: -1000,
@@ -114,25 +118,27 @@ const styles = StyleSheet.create({
   ring: {
     width: 44,
     height: 44,
-    borderRadius: 22,
-    borderWidth: 2,
-    borderColor: "#5a86d4",
-    backgroundColor: "#1d2940",
+    borderRadius: 2,
+    borderWidth: 3,
+    borderColor: RETRO.ink,
+    backgroundColor: RETRO.yellow,
     alignItems: "center",
     justifyContent: "center",
     overflow: "hidden",
   },
   thumb: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+    width: 36,
+    height: 36,
+    borderRadius: 0,
   },
   dot: {
     width: 18,
     height: 18,
-    borderRadius: 9,
-    backgroundColor: "#5a86d4",
-    borderWidth: 2,
-    borderColor: "#e6edf7",
+    borderRadius: 1,
+    backgroundColor: RETRO.red,
+    borderWidth: 3,
+    borderColor: RETRO.paper,
   },
 });
+
+let styles = createStyles();

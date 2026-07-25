@@ -1,6 +1,9 @@
 import { Image } from "expo-image";
-import { StyleSheet, Text, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import type { BoundingBox } from "../classification/types";
+import { pixelFont, RETRO } from "../theme/retro";
+import { usePaletteStyleRefresh } from "../theme/ThemeProvider";
+import { Text } from "./RetroText";
 
 export interface BoxedImageProps {
   uri: string;
@@ -37,8 +40,9 @@ export function BoxedImage({
   borderRadius = 0,
   resizeMode = "cover",
 }: BoxedImageProps) {
+  usePaletteStyleRefresh(() => { styles = createStyles(); });
   return (
-    <View style={{ width, height, backgroundColor: "#101a2e" }}>
+    <View style={{ width, height, backgroundColor: RETRO.panel }}>
       <Image
         source={uri}
         style={{ width, height, borderRadius }}
@@ -74,11 +78,11 @@ export function BoxedImage({
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = () => StyleSheet.create({
   box: {
     position: "absolute",
-    borderWidth: 2,
-    borderRadius: 4,
+    borderWidth: 3,
+    borderRadius: 1,
   },
   tag: {
     position: "absolute",
@@ -86,12 +90,15 @@ const styles = StyleSheet.create({
     left: -1,
     paddingHorizontal: 5,
     paddingVertical: 1,
-    borderTopLeftRadius: 4,
-    borderBottomRightRadius: 4,
+    borderTopLeftRadius: 0,
+    borderBottomRightRadius: 1,
   },
   tagText: {
-    color: "#0b1220",
+    ...pixelFont,
+    color: RETRO.ink,
     fontSize: 11,
     fontWeight: "800",
   },
 });
+
+let styles = createStyles();
