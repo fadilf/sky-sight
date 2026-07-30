@@ -24,26 +24,28 @@ const PHOTO_DIR = "photos";
 const DB_SUBDIR = "SQLite";
 
 export interface BackupResult {
-  /** Cache-directory uri of the generated zip. */
+  /** URI of the generated zip in the selected destination or app cache. */
   uri: string;
   fileName: string;
   sightingCount: number;
   photoCount: number;
 }
 
-/** `2026-05-27T13-04-09` — filesystem-safe, sorts chronologically. */
+/** `2026-05-27T13-04-09-123` — filesystem-safe, sorts chronologically. */
 const timestampSlug = (d: Date): string =>
-  d.toISOString().replace(/:/g, "-").replace(/\..+$/, "");
+  d.toISOString().replace(/[:.]/g, "-").replace("Z", "");
 
 /**
  * Bundles the full collection — a consistent SQLite snapshot, every persisted
  * photo, and a human-readable JSON manifest — into a single zip in the cache
  * directory. The DB is the source of truth on restore; the JSON is redundant
- * insurance that stays readable even if the binary format ever breaks.
- *
- * Returns the zip's uri; callers typically hand it straight to `shareBackup`.
+ * insurance that stays readable even if the binary format ever breaks. When a
+ * destination URI is supplied, the archive is written directly there;
+ * otherwise it is written to cache for the share-sheet flow.
  */
-export const createBackup = async (): Promise<BackupResult> => {
+export const createBackup = async (
+  destinationUri?: string
+): Promise<BackupResult> => {
   const now = new Date();
   const zip = new JSZip();
 
@@ -70,8 +72,11 @@ export const createBackup = async (): Promise<BackupResult> => {
 
   const bytes = await zip.generateAsync({ type: "uint8array" });
   const fileName = `sky-sight-backup-${timestampSlug(now)}.zip`;
-  const out = new File(Paths.cache, fileName);
-  if (out.exists) out.delete();
+  const destination = destinationUri ? new Directory(destinationUri) : undefined;
+  const out = destination
+    ? destination.createFile(fileName, "application/zip")
+    : new File(Paths.cache, fileName);
+  if (!destination && out.exists) out.delete();
   out.write(bytes);
 
   return {
