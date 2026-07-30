@@ -110,6 +110,9 @@ export class VlmClassifier implements Classifier {
   ): Promise<{ clusters: VariantCluster[]; shapeResemblance: string }> {
     const response = await this.client.chat.completions.create({
       model: this.model,
+      // Flash-Lite defaults to minimal thinking. Low offers a better balance for
+      // visual cloud taxonomy without the cost and latency of deeper reasoning.
+      reasoning: { effort: "low", exclude: true },
       max_tokens: MAX_TOKENS,
       response_format: { type: "json_object" },
       messages: [
@@ -119,7 +122,9 @@ export class VlmClassifier implements Classifier {
           content: [...imageBlocks, { type: "text", text: instruction }],
         },
       ],
-    });
+      // `reasoning` is an OpenRouter extension not represented in the OpenAI
+      // SDK's current chat-completions TypeScript definitions.
+    } as never);
 
     const choice = response.choices[0];
     const text = choice?.message?.content;

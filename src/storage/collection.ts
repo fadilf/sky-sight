@@ -324,6 +324,40 @@ export const addSighting = async (
 };
 
 /**
+ * Permanently removes a sighting: its row (child taxa/photos/boxes rows cascade
+ * away via ON DELETE CASCADE) and every photo file it persisted on disk. The
+ * photo files are best-effort — a failed unlink leaves an orphan file but never
+ * blocks the deletion. This is irreversible; there is no server copy.
+ */
+export const deleteSighting = async (id: string): Promise<void> => {
+  const db = await getDb();
+  // Gather every file this sighting owns before the rows disappear: the
+  // per-photo URIs plus the cover (which is normally photos[0], but dedupe to
+  // be safe against legacy rows where they diverge).
+  const photoRows = await db.getAllAsync<{ uri: string }>(
+    `SELECT uri FROM sighting_photos WHERE sighting_id = ?`,
+    [id]
+  );
+  const cover = await db.getFirstAsync<{ photo_uri: string | null }>(
+    `SELECT photo_uri FROM sightings WHERE id = ?`,
+    [id]
+  );
+  const uris = new Set(photoRows.map((r) => r.uri));
+  if (cover?.photo_uri) uris.add(cover.photo_uri);
+
+  await db.runAsync(`DELETE FROM sightings WHERE id = ?`, [id]);
+
+  for (const uri of uris) {
+    try {
+      const file = new File(uri);
+      if (file.exists) file.delete();
+    } catch (e) {
+      if (__DEV__) console.warn("[collection] Failed to delete photo:", e);
+    }
+  }
+};
+
+/**
  * A consistent byte-image of the entire database, safe to write to a backup.
  * `serializeAsync` snapshots committed state, so this is correct even in WAL
  * mode without manually copying the `-wal`/`-shm` sidecar files.

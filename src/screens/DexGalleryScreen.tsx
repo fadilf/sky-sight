@@ -1,6 +1,7 @@
 import { useFocusEffect } from "@react-navigation/native";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import * as DocumentPicker from "expo-document-picker";
+import { Directory } from "expo-file-system";
 import { useCallback, useMemo, useState } from "react";
 import {
   Alert,
@@ -17,12 +18,19 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { DexStackParamList } from "../navigation/types";
 import { formatObservation } from "../taxonomy";
 import { getSightings, type Sighting } from "../storage/collection";
-import { restoreBackup, shareBackup } from "../storage/backup";
+import { createBackup, restoreBackup } from "../storage/backup";
+import {
+  ensureBackupNotificationsEnabled,
+  notifyBackupComplete,
+} from "../notifications";
 import { formatRelativeTime } from "../utils/time";
 import { COLOR_SCHEMES, headingFont, pixelButton, pixelFont, pixelPanel, RETRO, type ColorSchemeId } from "../theme/retro";
 import { useAppTheme, usePaletteStyleRefresh } from "../theme/ThemeProvider";
 
 type Props = NativeStackScreenProps<DexStackParamList, "DexGallery">;
+
+const isPickerCancellation = (error: unknown): boolean =>
+  error instanceof Error && /cancel/i.test(error.message);
 
 export function DexGalleryScreen({ navigation }: Props) {
   const insets = useSafeAreaInsets();
@@ -38,19 +46,49 @@ export function DexGalleryScreen({ navigation }: Props) {
     if (exporting) return;
     setExporting(true);
     try {
-      const result = await shareBackup();
-      if (__DEV__) {
-        console.log(
-          `[backup] ${result.sightingCount} sightings, ` +
-            `${result.photoCount} photos → ${result.fileName}`
+      const destination = await Directory.pickDirectoryAsync();
+      Alert.alert(
+        "BACKUP STARTED",
+        "Your backup is being generated. You'll receive a notification when it is ready.",
+        [{ text: "OK" }],
+        { cancelable: false }
+      );
+      void (async () => {
+        try {
+          const canNotify = await ensureBackupNotificationsEnabled();
+          const result = await createBackup(destination.uri);
+          if (canNotify) {
+            await notifyBackupComplete(result.fileName);
+          } else {
+            Alert.alert(
+              "BACKUP GENERATED",
+              `Saved as ${result.fileName}. Enable notifications to receive this confirmation outside the app.`
+            );
+          }
+          if (__DEV__) {
+            console.log(
+              `[backup] ${result.sightingCount} sightings, ` +
+                `${result.photoCount} photos -> ${result.fileName}`
+            );
+          }
+        } catch (e) {
+          Alert.alert(
+            "BACKUP FAILED",
+            e instanceof Error
+              ? e.message
+              : "Could not export your collection."
+          );
+        } finally {
+          setExporting(false);
+        }
+      })();
+    } catch (e) {
+      if (!isPickerCancellation(e)) {
+        Alert.alert(
+          "BACKUP FAILED",
+          e instanceof Error ? e.message : "Could not choose a save location."
         );
       }
-    } catch (e) {
-      Alert.alert(
-        "Backup failed",
-        e instanceof Error ? e.message : "Could not export your collection."
-      );
-    } finally {
       setExporting(false);
     }
   }, [exporting]);

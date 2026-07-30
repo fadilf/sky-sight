@@ -1,6 +1,7 @@
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useState } from "react";
 import {
+  Alert,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
   Pressable,
@@ -18,6 +19,7 @@ import { LocationMap } from "../components/LocationMap";
 import { ZoomableImageViewer } from "../components/ZoomableImageViewer";
 import type { DexStackParamList } from "../navigation/types";
 import {
+  deleteSighting,
   getSightingById,
   getSightingDetections,
   getSightingPhotos,
@@ -84,8 +86,10 @@ import { formatRelativeTime } from "../utils/time";
 
 type Props = NativeStackScreenProps<DexStackParamList, "SightingDetail">;
 
-export function SightingDetailScreen({ route }: Props) {
-  usePaletteStyleRefresh(() => { styles = createStyles(); });
+export function SightingDetailScreen({ navigation, route }: Props) {
+  usePaletteStyleRefresh(() => {
+    styles = createStyles();
+  });
   const { sightingId } = route.params;
   const { width } = useWindowDimensions();
   const [sighting, setSighting] = useState<Sighting | null>(null);
@@ -94,6 +98,54 @@ export function SightingDetailScreen({ route }: Props) {
   const [loaded, setLoaded] = useState(false);
   const [pageIndex, setPageIndex] = useState(0);
   const [zoomUri, setZoomUri] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState(false);
+
+  const onDelete = () => {
+    Alert.alert(
+      "Delete observation?",
+      "This permanently removes this observation and its photos from your dex. This can't be undone.",
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Delete",
+          style: "destructive",
+          onPress: async () => {
+            setDeleting(true);
+            try {
+              await deleteSighting(sightingId);
+              navigation.goBack();
+            } catch (e) {
+              setDeleting(false);
+              Alert.alert(
+                "Delete failed",
+                e instanceof Error
+                  ? e.message
+                  : "Could not delete this observation."
+              );
+            }
+          },
+        },
+      ]
+    );
+  };
+
+  useLayoutEffect(() => {
+    navigation.setOptions({
+      headerRight: () =>
+        sighting ? (
+          <Pressable
+            onPress={onDelete}
+            disabled={deleting}
+            accessibilityLabel="Delete observation"
+            hitSlop={8}
+            style={({ pressed }) => pressed && styles.pressed}
+          >
+            <Text style={styles.deleteText}>[DELETE]</Text>
+          </Pressable>
+        ) : null,
+    });
+    // onDelete closes over sightingId/navigation, both stable per screen.
+  }, [navigation, sighting, deleting]);
 
   useEffect(() => {
     let active = true;
@@ -297,6 +349,14 @@ const createStyles = () => StyleSheet.create({
   centered: {
     alignItems: "center",
     justifyContent: "center",
+  },
+  pressed: {
+    opacity: 0.6,
+  },
+  deleteText: {
+    ...headingFont,
+    color: RETRO.red,
+    fontSize: 11,
   },
   missing: {
     color: "#8a9bb8",
