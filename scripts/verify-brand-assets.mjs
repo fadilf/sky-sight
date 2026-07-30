@@ -13,13 +13,13 @@ const expected = {
 };
 const canonicalHashes = {
   "assets/sky-sight-mark.svg":
-    "826b5ae16d3c6b8fa5ea7a0192f0b022b2e1957ac3867c67914b6b5ed6dffea2",
-  "assets/icon.png":
-    "2fda064e4811bf5c679142af81ecb1896424492f4cccd66393e70a59c93d96f0",
-  "assets/adaptive-icon.png":
-    "0d3890284755839cbb5d683b1ab128f9687c62101b4f4fd76346ae5dae4c088e",
-  "assets/favicon.png":
-    "abcd0a645cc6ff774eeff8249bdc6c1a324294c58b77459f1a88e3ef9b5fb8ce",
+    "352282950d6c3c98cd479024581e827b74218c13d25db5705f2bc25dddbc8c97",
+  "assets/brand/sky-sight-mark.svg":
+    "352282950d6c3c98cd479024581e827b74218c13d25db5705f2bc25dddbc8c97",
+  "assets/brand/sky-sight-mark.png":
+    "eb7d2399c686c1d5f695d763495a306b12a9574c6cba7a9f9bb22db6f348eca6",
+  "assets/brand/sky-sight-mark-adaptive-foreground.png":
+    "1b88e07ce4240b5926c49f6e8011dfcd6a241aa9667efa955e44bd7c9b639367",
 };
 
 if (config.expo.icon !== expected.icon) {
@@ -46,6 +46,9 @@ if (!splashPlugin || splashPlugin[1]?.image !== expected.icon) {
 
 for (const asset of [
   "assets/sky-sight-mark.svg",
+  "assets/brand/sky-sight-mark.svg",
+  "assets/brand/sky-sight-mark.png",
+  "assets/brand/sky-sight-mark-adaptive-foreground.png",
   "assets/icon.png",
   "assets/adaptive-icon.png",
   "assets/favicon.png",
@@ -58,7 +61,7 @@ for (const asset of [
 
 for (const [asset, expectedHash] of Object.entries(canonicalHashes)) {
   const assetBytes =
-    asset === "assets/sky-sight-mark.svg"
+    asset.endsWith(".svg")
       ? Buffer.from(
           readFileSync(resolve(root, asset), "utf8").replace(/\r\n/g, "\n")
         )
@@ -79,14 +82,31 @@ if (existsSync(resolve(root, "icon.png"))) {
 }
 
 const fullIcon = readFileSync(resolve(root, "assets/icon.png"));
-const splashFallback = readFileSync(resolve(root, "assets/splash-icon.png"));
-if (!splashFallback.equals(fullIcon)) {
+const fullIconSource = readFileSync(
+  resolve(root, "assets/brand/sky-sight-mark.png")
+);
+for (const asset of ["assets/icon.png", "assets/favicon.png", "assets/splash-icon.png"]) {
+  if (!readFileSync(resolve(root, asset)).equals(fullIconSource)) {
+    throw new Error(
+      `Brand check failed: ${asset} must match the Taildropped full icon source.`
+    );
+  }
+}
+if (!readFileSync(resolve(root, "assets/splash-icon.png")).equals(fullIcon)) {
   throw new Error(
     "Brand check failed: assets/splash-icon.png must match the canonical full icon."
   );
 }
 
 const adaptivePng = readFileSync(resolve(root, "assets/adaptive-icon.png"));
+const adaptiveSource = readFileSync(
+  resolve(root, "assets/brand/sky-sight-mark-adaptive-foreground.png")
+);
+if (!adaptivePng.equals(adaptiveSource)) {
+  throw new Error(
+    "Brand check failed: adaptive foreground must match the Taildropped adaptive source."
+  );
+}
 const pngSignature = "89504e470d0a1a0a";
 if (adaptivePng.subarray(0, 8).toString("hex") !== pngSignature) {
   throw new Error("Brand check failed: adaptive foreground is not a PNG.");

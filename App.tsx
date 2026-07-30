@@ -14,8 +14,9 @@ import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import { StatusBar } from "expo-status-bar";
 import { useFonts } from "expo-font";
 import { useEffect, useMemo } from "react";
+import { View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
-import { SafeAreaProvider } from "react-native-safe-area-context";
+import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
 import type { DexStackParamList, RootTabParamList } from "./src/navigation/types";
 import { PixelIcon, type PixelIconName } from "./src/components/PixelIcon";
 import { RetroSvgIcon } from "./src/components/RetroSvgIcon";
@@ -103,6 +104,7 @@ export default function App() {
 
 function AppNavigation() {
   const { colors } = useAppTheme();
+  const insets = useSafeAreaInsets();
   const theme = useMemo(() => ({
     ...DarkTheme,
     colors: {
@@ -116,7 +118,7 @@ function AppNavigation() {
   }), [colors]);
 
   return (
-    <>
+    <View style={{ flex: 1, backgroundColor: colors.background }}>
       <StatusBar style="light" />
       <NavigationContainer theme={theme}>
         <Tab.Navigator
@@ -173,6 +175,19 @@ function AppNavigation() {
           />
         </Tab.Navigator>
       </NavigationContainer>
-    </>
+      {/* Android draws edge-to-edge. Keep this above native camera/map surfaces
+       * so switching tabs cannot leave a stale black status-bar backdrop. */}
+      <View
+        pointerEvents="none"
+        style={{
+          position: "absolute",
+          top: 0,
+          left: 0,
+          right: 0,
+          height: insets.top,
+          backgroundColor: colors.background,
+        }}
+      />
+    </View>
   );
 }
