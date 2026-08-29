@@ -82,11 +82,26 @@ function touchDistance(e: GestureResponderEvent): number | null {
 }
 
 /**
+ * Requests access to photo assets before the picker opens. Android grants
+ * ACCESS_MEDIA_LOCATION with this photo-media request, allowing
+ * getAssetInfoAsync to expose unredacted GPS after the user selects an asset.
+ * A denial does not block picking; picker EXIF remains a best-effort fallback.
+ */
+async function requestPhotoMetadataAccess(): Promise<boolean> {
+  try {
+    const permission = await MediaLibrary.requestPermissionsAsync(false, ["photo"]);
+    return permission.granted;
+  } catch {
+    return false;
+  }
+}
+
+/**
  * Resolves embedded GPS for picked assets via MediaLibrary, keyed by assetId.
  * Android redacts GPS from the picker's own EXIF, but `getAssetInfoAsync`
  * returns the original location once `ACCESS_MEDIA_LOCATION` is granted.
- * Best-effort: a denied permission, an asset outside the MediaStore, or one
- * with no fix simply omits that id from the map.
+ * Best-effort: an asset outside the MediaStore or one with no fix simply omits
+ * that id from the map.
  */
 async function resolveAssetLocations(
   assets: ImagePicker.ImagePickerAsset[]
@@ -96,8 +111,6 @@ async function resolveAssetLocations(
     .filter((id): id is string => !!id);
   const out = new Map<string, GeoPoint>();
   if (ids.length === 0) return out;
-  const perm = await MediaLibrary.requestPermissionsAsync();
-  if (!perm.granted) return out;
   await Promise.all(
     ids.map(async (id) => {
       try {
@@ -208,8 +221,10 @@ export function CaptureScreen() {
   };
 
   const handlePickFromGallery = async () => {
-    const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!perm.granted) return;
+    // This permission must be requested before opening the picker. On Android it
+    // includes ACCESS_MEDIA_LOCATION, which keeps the selected asset's GPS
+    // available through MediaLibrary even though the picker redacts EXIF GPS.
+    const canReadPhotoMetadata = await requestPhotoMetadataAccess();
     const result = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ["images"],
       allowsMultipleSelection: true,
@@ -221,7 +236,9 @@ export function CaptureScreen() {
       legacy: true,
     });
     if (result.canceled) return;
-    const locationById = await resolveAssetLocations(result.assets);
+    const locationById = canReadPhotoMetadata
+      ? await resolveAssetLocations(result.assets)
+      : new Map<string, GeoPoint>();
     addShots(
       result.assets.map((a) => ({
         uri: a.uri,

@@ -58,7 +58,8 @@
         "expo-media-library",
         {
           "photosPermission": "Sky Sight reads where a library photo was taken to tag the observation's location.",
-          "isAccessMediaLocationEnabled": true
+          "isAccessMediaLocationEnabled": true,
+          "granularPermissions": ["photo"]
         }
       ],
       "expo-sqlite",

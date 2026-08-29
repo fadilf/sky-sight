@@ -94,6 +94,9 @@ export function MapScreen() {
   const [radar, setRadar] = useState<RadarOverlay | null>(null);
   const [radarLoading, setRadarLoading] = useState(false);
   const [markerImages, setMarkerImages] = useState<Record<string, string>>({});
+  const [failedMarkerUris, setFailedMarkerUris] = useState<Set<string>>(
+    () => new Set()
+  );
   const mapRef = useRef<MapView>(null);
   // The framing is computed once, from the first load, so revisiting the tab
   // doesn't yank the camera back from wherever the user has panned.
@@ -199,11 +202,17 @@ export function MapScreen() {
         new Set(
           sightings
             .map((s) => s.photoUri)
-            .filter((uri): uri is string => uri != null && !markerImages[uri])
+            .filter(
+              (uri): uri is string =>
+                uri != null &&
+                !markerImages[uri] &&
+                !failedMarkerUris.has(uri)
+            )
         )
       ),
-    [markerImages, sightings]
+    [failedMarkerUris, markerImages, sightings]
   );
+  const nextMarkerPhotoUri = photoUris[0];
 
   const rememberMarkerImage = useCallback(
     (photoUri: string, markerImageUri: string) => {
@@ -214,6 +223,15 @@ export function MapScreen() {
     },
     []
   );
+
+  const rememberMarkerFailure = useCallback((photoUri: string) => {
+    setFailedMarkerUris((current) => {
+      if (current.has(photoUri)) return current;
+      const next = new Set(current);
+      next.add(photoUri);
+      return next;
+    });
+  }, []);
 
   // Without a Maps key, mounting <MapView> would crash the app natively, so show
   // a placeholder instead. The dex still records each sighting's coordinates;
@@ -272,13 +290,14 @@ export function MapScreen() {
           />
         ))}
       </MapView>
-      {photoUris.map((uri) => (
+      {nextMarkerPhotoUri ? (
         <CircularMarkerSnapshot
-          key={uri}
-          photoUri={uri}
+          key={nextMarkerPhotoUri}
+          photoUri={nextMarkerPhotoUri}
           onReady={rememberMarkerImage}
+          onError={rememberMarkerFailure}
         />
-      ))}
+      ) : null}
       {Math.abs(heading) > 1 && (
         <Pressable
           onPress={alignNorth}

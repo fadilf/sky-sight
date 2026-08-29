@@ -18,18 +18,22 @@ interface Props {
 interface CircularMarkerSnapshotProps {
   photoUri: string;
   onReady: (photoUri: string, markerImageUri: string) => void;
+  onError: (photoUri: string) => void;
 }
 
 export function CircularMarkerSnapshot({
   photoUri,
   onReady,
+  onError,
 }: CircularMarkerSnapshotProps) {
   usePaletteStyleRefresh(() => { styles = createStyles(); });
   const ref = useRef<View>(null);
+  const captureStarted = useRef(false);
 
   const capture = useCallback(() => {
     const target = ref.current;
-    if (!target) return;
+    if (!target || captureStarted.current) return;
+    captureStarted.current = true;
 
     requestAnimationFrame(() => {
       void captureRef(target, {
@@ -38,11 +42,9 @@ export function CircularMarkerSnapshot({
         result: "tmpfile",
       })
         .then((uri) => onReady(photoUri, uri))
-        .catch(() => {
-          // Keep the live marker-view fallback if a thumbnail cannot be captured.
-        });
+        .catch(() => onError(photoUri));
     });
-  }, [onReady, photoUri]);
+  }, [onError, onReady, photoUri]);
 
   return (
     <View pointerEvents="none" style={styles.snapshotStage}>
@@ -59,13 +61,11 @@ export function CircularMarkerSnapshot({
 }
 
 /**
- * A map marker that shows a tiny circular thumbnail of the observation's photo
- * (falling back to a colored dot when there's no photo).
+ * A map marker that shows a tiny pre-rendered thumbnail of the observation's
+ * photo. Until that image is ready, it uses a non-tracking dot.
  *
- * Photo markers use a pre-rendered circular PNG via the Marker `image` prop.
- * That avoids the Expo SDK 54 / Fabric bug where custom Marker children ignore
- * rounded clipping on Android. While the PNG is being prepared, we fall back to
- * the old custom view so the marker still appears.
+ * Keeping `tracksViewChanges` off is important: a collection-sized set of live
+ * React marker views forces Google Maps to snapshot every marker repeatedly.
  */
 export function SightingMarker({
   coordinate,
@@ -93,16 +93,10 @@ export function SightingMarker({
       coordinate={coordinate}
       title={title}
       description={description}
-      tracksViewChanges
+      tracksViewChanges={false}
       anchor={{ x: 0.5, y: 0.5 }}
     >
-      {photoUri ? (
-        <View style={styles.ring}>
-          <Image source={{ uri: photoUri }} style={styles.thumb} />
-        </View>
-      ) : (
-        <View style={styles.dot} />
-      )}
+      <View style={styles.dot} />
     </Marker>
   );
 }

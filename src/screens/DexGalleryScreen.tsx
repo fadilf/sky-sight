@@ -11,7 +11,7 @@ import {
   View,
 } from "react-native";
 import { Text } from "../components/RetroText";
-import { PosterizedDexImage } from "../components/PosterizedDexImage";
+import { DexThumbnailImage } from "../components/DexThumbnailImage";
 import { PixelIcon } from "../components/PixelIcon";
 import { SkySightLogo } from "../components/SkySightLogo";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -153,10 +153,10 @@ export function DexGalleryScreen({ navigation }: Props) {
   );
 
   const hero = sightings[0];
-  // Group the non-hero sightings into bento rows once per data change, so the
-  // FlatList can virtualize by row (off-screen rows unmount) while keeping the
-  // tall/tall · full · short/short layout.
-  const rows = useMemo(() => buildRows(sightings.slice(1)), [sightings]);
+  const sections = useMemo(
+    () => buildMasonrySections(sightings.slice(1)),
+    [sightings]
+  );
 
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
@@ -266,16 +266,16 @@ export function DexGalleryScreen({ navigation }: Props) {
         </View>
       ) : (
         <FlatList
-          data={rows}
-          keyExtractor={(row) => row.key}
+          data={sections}
           renderItem={({ item }) => (
-            <GridRow
-              row={item}
+            <MasonrySectionRow
+              section={item}
               onPressItem={(id) =>
                 navigation.navigate("SightingDetail", { sightingId: id })
               }
             />
           )}
+          keyExtractor={(section) => section.key}
           ListHeaderComponent={
             hero ? (
               <HeroCard
@@ -288,10 +288,11 @@ export function DexGalleryScreen({ navigation }: Props) {
           }
           contentContainerStyle={styles.scroll}
           showsVerticalScrollIndicator={false}
+          initialNumToRender={2}
+          maxToRenderPerBatch={2}
+          updateCellsBatchingPeriod={50}
+          windowSize={5}
           removeClippedSubviews
-          initialNumToRender={6}
-          maxToRenderPerBatch={6}
-          windowSize={7}
         />
       )}
     </View>
@@ -320,29 +321,22 @@ function HeroCard({
   );
 }
 
-// Repeating bento layout: rows of (tall, tall) → (full) → (short, short).
-// Paired tiles share a height so flex-wrap rows tile cleanly without gaps.
-const GRID_VARIANTS = [
-  "tall",
-  "tall",
-  "full",
-  "short",
-  "short",
-] as const;
+// Repeating bento layout: a tall card spanning two short-card rows, then a
+// full-width card.
+type GridVariant = "tall" | "short" | "wide";
 
 function GridCard({
   sighting,
-  index,
+  variant,
   onPress,
 }: {
   sighting: Sighting;
-  index: number;
+  variant: GridVariant;
   onPress: () => void;
 }) {
-  const variant = styles[GRID_VARIANTS[index % GRID_VARIANTS.length]];
   return (
     <Pressable
-      style={({ pressed }) => [styles.card, variant, pressed && styles.pressed]}
+      style={({ pressed }) => [styles.card, styles[variant], pressed && styles.pressed]}
       onPress={onPress}
     >
       <Thumbnail uri={sighting.photoUri} style={styles.fill} />
@@ -351,51 +345,129 @@ function GridCard({
   );
 }
 
-/** A bento row: one full-width card, or a side-by-side pair. `index` is the
- * card's position in the non-hero list, so GridCard derives the same variant
- * (tall/full/short) it did under the old flex-wrap grid. */
-interface GridRowData {
-  key: string;
-  items: { sighting: Sighting; index: number }[];
+interface GridTile {
+  sighting: Sighting;
+  variant: GridVariant;
+}
+
+interface MasonryColumns {
+  left: GridTile[];
+  right: GridTile[];
+}
+
+type MasonrySection =
+  | { type: "tiles"; key: string; columns: MasonryColumns }
+  | { type: "wide"; key: string; tile: GridTile };
+
+/**
+ * Returns a stable pseudo-random value for a sighting. Stable variation makes
+ * the bento grid feel organic without tiles moving whenever the screen reloads.
+ */
+function layoutRandom(seed: string): number {
+  let hash = 2166136261;
+  for (let i = 0; i < seed.length; i += 1) {
+    hash ^= seed.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  return (hash >>> 0) / 0x1_0000_0000;
 }
 
 /**
- * Chunks the non-hero sightings into bento rows following the repeating
- * tall·tall / full / short·short pattern: full tiles get their own row, tall and
- * short tiles pair up. A trailing odd tile renders alone (left-aligned), same as
- * the previous flex-wrap behavior.
+ * Builds deliberately balanced masonry sections. Each sequence has two tall,
+ * three short, and one wide tile; only the order changes from section to
+ * section. That keeps the Dex varied without long chunks of one card type.
  */
-function buildRows(items: Sighting[]): GridRowData[] {
-  const rows: GridRowData[] = [];
-  let i = 0;
-  while (i < items.length) {
-    const variant = GRID_VARIANTS[i % GRID_VARIANTS.length];
-    const row = [{ sighting: items[i], index: i }];
-    if (variant !== "full" && i + 1 < items.length) {
-      row.push({ sighting: items[i + 1], index: i + 1 });
+function buildMasonrySections(items: Sighting[]): MasonrySection[] {
+  const patterns: GridVariant[][] = [
+    ["tall", "short", "tall", "short", "short", "wide"],
+    ["short", "tall", "short", "tall", "short", "wide"],
+    ["tall", "short", "short", "tall", "short", "wide"],
+  ];
+  const sections: MasonrySection[] = [];
+  let index = 0;
+
+  while (index < items.length) {
+    const pattern = patterns[
+      Math.floor(layoutRandom(`${items[index].id}:pattern`) * patterns.length)
+    ];
+    const columns: MasonryColumns = { left: [], right: [] };
+    const heights = { left: 0, right: 0 };
+    let pushedTiles = false;
+
+    for (const variant of pattern) {
+      const sighting = items[index];
+      if (!sighting) break;
+      index += 1;
+
+      if (variant === "wide") {
+        sections.push({
+          type: "tiles",
+          key: columns.left[0]?.sighting.id ?? sighting.id,
+          columns,
+        });
+        pushedTiles = true;
+        sections.push({
+          type: "wide",
+          key: sighting.id,
+          tile: { sighting, variant },
+        });
+        break;
+      }
+
+      const target =
+        heights.left === heights.right
+          ? layoutRandom(`${sighting.id}:column`) < 0.5
+            ? "left"
+            : "right"
+          : heights.left < heights.right
+            ? "left"
+            : "right";
+      columns[target].push({ sighting, variant });
+      heights[target] += variant === "tall" ? 312 : 156;
     }
-    rows.push({ key: items[i].id, items: row });
-    i += row.length;
+
+    if (!pushedTiles && (columns.left.length > 0 || columns.right.length > 0)) {
+      sections.push({
+        type: "tiles",
+        key: columns.left[0]?.sighting.id ?? columns.right[0].sighting.id,
+        columns,
+      });
+    }
   }
-  return rows;
+
+  return sections;
 }
 
-function GridRow({
-  row,
+function MasonrySectionRow({
+  section,
   onPressItem,
 }: {
-  row: GridRowData;
+  section: MasonrySection;
   onPressItem: (id: string) => void;
 }) {
+  if (section.type === "wide") {
+    return (
+      <GridCard
+        sighting={section.tile.sighting}
+        variant={section.tile.variant}
+        onPress={() => onPressItem(section.tile.sighting.id)}
+      />
+    );
+  }
+
   return (
-    <View style={styles.row}>
-      {row.items.map(({ sighting, index }) => (
-        <GridCard
-          key={sighting.id}
-          sighting={sighting}
-          index={index}
-          onPress={() => onPressItem(sighting.id)}
-        />
+    <View style={styles.masonry}>
+      {(["left", "right"] as const).map((column) => (
+        <View key={column} style={styles.masonryColumn}>
+          {section.columns[column].map(({ sighting, variant }) => (
+            <GridCard
+              key={sighting.id}
+              sighting={sighting}
+              variant={variant}
+              onPress={() => onPressItem(sighting.id)}
+            />
+          ))}
+        </View>
       ))}
     </View>
   );
@@ -427,7 +499,7 @@ function Thumbnail({
   style: object;
 }) {
   if (uri) {
-    return <PosterizedDexImage uri={uri} style={style} />;
+    return <DexThumbnailImage uri={uri} style={style} />;
   }
   return (
     <View style={[style, styles.placeholder]}>
@@ -491,9 +563,12 @@ const createStyles = () => StyleSheet.create({
     padding: 16,
     paddingBottom: 32,
   },
-  row: {
+  masonry: {
     flexDirection: "row",
     justifyContent: "space-between",
+  },
+  masonryColumn: {
+    width: "48.5%",
   },
   card: {
     ...pixelPanel,
@@ -506,16 +581,16 @@ const createStyles = () => StyleSheet.create({
     width: "100%",
     height: 240,
   },
-  full: {
+  wide: {
     width: "100%",
     height: 150,
   },
   tall: {
-    width: "48.5%",
-    height: 210,
+    width: "100%",
+    height: 296,
   },
   short: {
-    width: "48.5%",
+    width: "100%",
     height: 140,
   },
   fill: {
