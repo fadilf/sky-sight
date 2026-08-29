@@ -170,7 +170,7 @@ export function DexGalleryScreen({ navigation }: Props) {
       <View style={[styles.header, { paddingTop: insets.top + 12 }]}>
         <View>
           <View style={styles.titleRow}>
-            <SkySightLogo size={34} />
+            <SkySightLogo size={34} showBackground={false} />
             <Text style={[styles.title, { color: colors.paper }]}>SKY SIGHT</Text>
           </View>
           <Text style={[styles.subtitle, { color: colors.muted }]}>CLOUDDEX // FIELD UNIT</Text>

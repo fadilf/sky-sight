@@ -142,7 +142,7 @@ function AppNavigation() {
             },
             tabBarIcon: ({ color, size }) => {
               if (route.name === "DexTab") {
-                return <SkySightLogo size={size} />;
+                return <SkySightLogo size={size} showBackground={false} />;
               }
               const icon = TAB_ICONS[route.name];
               return icon ? (
