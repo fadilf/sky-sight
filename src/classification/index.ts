@@ -24,7 +24,7 @@ export * from "./types";
  */
 const apiKey = process.env.EXPO_PUBLIC_OPENROUTER_API_KEY;
 const model =
-  process.env.EXPO_PUBLIC_OPENROUTER_MODEL ?? "google/gemini-3.5-flash";
+  process.env.EXPO_PUBLIC_OPENROUTER_MODEL ?? "google/gemini-3.8-flash";
 const proxyURL = process.env.EXPO_PUBLIC_CLASSIFIER_PROXY_URL;
 
 export const classifier: Classifier = apiKey

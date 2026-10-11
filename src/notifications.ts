@@ -37,8 +37,8 @@ export const notifyBackupComplete = async (fileName: string): Promise<void> => {
     content: {
       title: "Backup generated",
       body: `Saved as ${fileName}.`,
-      ...(Platform.OS === "android" ? { channelId: BACKUP_CHANNEL_ID } : {}),
     },
-    trigger: null,
+    trigger:
+      Platform.OS === "android" ? { channelId: BACKUP_CHANNEL_ID } : null,
   });
 };

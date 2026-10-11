@@ -31,8 +31,8 @@ export interface ResultPanelProps {
   photoUris: string[];
   result: SceneAnalysis | "pending" | { error: string };
   /**
-   * Weather priors fed to the classifier, or null when none were available
-   * (no location, or capture time outside the data window).
+   * `undefined` while the weather lookup is in progress; otherwise the priors
+   * fed to the classifier, or null when none were available.
    */
   context?: WeatherContext | null;
   /**
@@ -336,11 +336,15 @@ function rarityColor(id: RarityId): string {
 }
 
 /**
- * Compact read-out of the meteorological priors handed to the classifier. Shows
- * a muted "photo only" line when none were available.
+ * Compact read-out of the meteorological priors handed to the classifier.
+ * `undefined` means the lookup has not completed; only `null` means the photo
+ * was classified without weather priors.
  */
 function WeatherPriors({ context }: { context?: WeatherContext | null }) {
-  if (!context) {
+  if (context === undefined) {
+    return <Text style={styles.priorsEmpty}>Looking up weather priors…</Text>;
+  }
+  if (context === null) {
     return (
       <Text style={styles.priorsEmpty}>Classified from photo only — no weather priors</Text>
     );

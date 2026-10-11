@@ -278,10 +278,10 @@ export function CaptureScreen() {
     setConfirm(null);
     setAdded(new Set());
     setCapture({ uris, observedAt, location, result: "pending" });
+    let context: WeatherContext | undefined;
     try {
       // Fetch weather priors when we have a location; failure to do so must not
       // block classification — the photo alone is still a valid input.
-      let context: WeatherContext | undefined;
       if (location) {
         try {
           // null = no reliable data for this capture time; classify on the photo
@@ -321,6 +321,7 @@ export function CaptureScreen() {
         uris,
         observedAt,
         location,
+        context: context ?? null,
         result: { error: e instanceof Error ? e.message : "Classifier failed" },
       });
     }

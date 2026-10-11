@@ -49,46 +49,40 @@ export function DexGalleryScreen({ navigation }: Props) {
       const destination = await Directory.pickDirectoryAsync();
       Alert.alert(
         "BACKUP STARTED",
-        "Your backup is being generated. You'll receive a notification when it is ready.",
+        "Keep Sky Sight open while your backup is generated.",
         [{ text: "OK" }],
         { cancelable: false }
       );
-      void (async () => {
-        try {
-          const canNotify = await ensureBackupNotificationsEnabled();
-          const result = await createBackup(destination.uri);
-          if (canNotify) {
-            await notifyBackupComplete(result.fileName);
-          } else {
-            Alert.alert(
-              "BACKUP GENERATED",
-              `Saved as ${result.fileName}. Enable notifications to receive this confirmation outside the app.`
-            );
-          }
-          if (__DEV__) {
-            console.log(
-              `[backup] ${result.sightingCount} sightings, ` +
-                `${result.photoCount} photos -> ${result.fileName}`
-            );
-          }
-        } catch (e) {
-          Alert.alert(
-            "BACKUP FAILED",
-            e instanceof Error
-              ? e.message
-              : "Could not export your collection."
-          );
-        } finally {
-          setExporting(false);
+      const result = await createBackup(destination.uri);
+      Alert.alert(
+        "BACKUP GENERATED",
+        `Saved as ${result.fileName}.`
+      );
+
+      // Notification delivery is optional and must not determine whether the
+      // irreplaceable collection is actually exported.
+      try {
+        if (await ensureBackupNotificationsEnabled()) {
+          await notifyBackupComplete(result.fileName);
         }
-      })();
+      } catch (e) {
+        if (__DEV__) console.warn("[backup] Completion notification failed:", e);
+      }
+
+      if (__DEV__) {
+        console.log(
+          `[backup] ${result.sightingCount} sightings, ` +
+            `${result.photoCount} photos -> ${result.fileName}`
+        );
+      }
     } catch (e) {
       if (!isPickerCancellation(e)) {
         Alert.alert(
           "BACKUP FAILED",
-          e instanceof Error ? e.message : "Could not choose a save location."
+          e instanceof Error ? e.message : "Could not export your collection."
         );
       }
+    } finally {
       setExporting(false);
     }
   }, [exporting]);
@@ -374,14 +368,14 @@ function layoutRandom(seed: string): number {
 
 /**
  * Builds deliberately balanced masonry sections. Each sequence has two tall,
- * three short, and one wide tile; only the order changes from section to
- * section. That keeps the Dex varied without long chunks of one card type.
+ * four short, and one wide tile; because one tall tile occupies exactly the
+ * height of two short tiles including spacing, both columns meet before wide.
  */
 function buildMasonrySections(items: Sighting[]): MasonrySection[] {
   const patterns: GridVariant[][] = [
-    ["tall", "short", "tall", "short", "short", "wide"],
-    ["short", "tall", "short", "tall", "short", "wide"],
-    ["tall", "short", "short", "tall", "short", "wide"],
+    ["tall", "short", "tall", "short", "short", "short", "wide"],
+    ["short", "tall", "short", "tall", "short", "short", "wide"],
+    ["tall", "short", "short", "tall", "short", "short", "wide"],
   ];
   const sections: MasonrySection[] = [];
   let index = 0;
