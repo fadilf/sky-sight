@@ -2,14 +2,14 @@
 
 Sky Sight is a mobile cloud-identification app: a PokeDex for the sky. Photograph one sky scene, optionally with multiple images, and a vision model identifies the clouds against the WMO International Cloud Atlas. Saved observations become a local dex of cloud genera, species, varieties, supplementary features, accessory clouds, and special clouds.
 
-The project is built with Expo SDK 54, React Native, TypeScript, React Navigation, SQLite, OpenRouter-compatible vision models, and keyless Open-Meteo weather context.
+The project is built with Expo SDK 57, React Native 0.86, TypeScript, React Navigation, SQLite, OpenRouter-compatible vision models, and keyless Open-Meteo weather context.
 
 ## Screenshots
 
 <p>
   <img src="docs/screenshots/dex-gallery.jpg" alt="Dex gallery" width="180" />
   <img src="docs/screenshots/observation-breakdown.jpg" alt="Observation taxonomy breakdown" width="180" />
-  <img src="docs/screenshots/map-forecast.jpg" alt="Map and cloud forecast" width="180" />
+  <img src="docs/screenshots/genus-guide.jpg" alt="Cloud genera field guide" width="180" />
   <img src="docs/screenshots/classification-result.jpg" alt="Classification result variants" width="180" />
 </p>
 
@@ -41,8 +41,8 @@ A single accepted observation can unlock several taxa. For example, "Altocumulus
 
 ## Tech Stack
 
-- Expo SDK 54
-- React Native 0.81 and React 19
+- Expo SDK 57
+- React Native 0.86 and React 19
 - TypeScript strict mode
 - React Navigation v7 with bottom tabs and a native Dex stack
 - `expo-camera`, `expo-image-picker`, `expo-image-manipulator`, `expo-file-system`, `expo-sqlite`
@@ -101,6 +101,14 @@ EXPO_PUBLIC_GOOGLE_MAPS_API_KEY=...
 ```
 
 Android also needs the same Google Maps key exposed to the native manifest as `com.google.android.geo.API_KEY`; otherwise Google Maps can crash before JavaScript can handle the error. Without that setup, Sky Sight keeps saving sighting locations but shows a map-unavailable placeholder.
+
+If markers and the Google logo appear over a blank background, check Logcat for `Google Maps Android API: Authorization failure`. A key can be present in both `.env` and the manifest while Google still rejects it. In the key's Google Cloud project:
+
+- Enable **Maps SDK for Android** and verify the project's billing is active.
+- Allow **Maps SDK for Android** in the key's API restrictions.
+- For Android application restrictions, register `com.anonymous.skysight` with the SHA-1 of the certificate that signed the installed APK. The current local debug and release builds both use `android/app/debug.keystore`; read its SHA-1 with `keytool -list -v -keystore android/app/debug.keystore -alias androiddebugkey -storepass android`.
+
+See [Google's Maps SDK setup guide](https://developers.google.com/maps/documentation/android-sdk/start). Fixing access for the existing key does not require reinstalling the app. Changing the key in `.env` requires a new native build because Google reads it from the manifest.
 
 ### Security Note
 
