@@ -1,21 +1,33 @@
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
-import { useEffect, useLayoutEffect, useState } from "react";
+import * as Sharing from "expo-sharing";
+import { useEffect, useMemo, useState } from "react";
 import {
   Alert,
-  type NativeScrollEvent,
-  type NativeSyntheticEvent,
+  Modal,
   Pressable,
   ScrollView,
   StyleSheet,
   useWindowDimensions,
   View,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
 } from "react-native";
-import { Text } from "../components/RetroText";
-import type { Detection } from "../classification/types";
-import { BoxedImage } from "../components/BoxedImage";
-import { Drawer } from "../components/Drawer";
-import { PixelIcon } from "../components/PixelIcon";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import type { Detection, WeatherContext } from "../classification/types";
+import {
+  formatDateTime,
+  isNotableRarity,
+  percent,
+  PhotoTag,
+  PhotoWithBoxes,
+  prettyModel,
+  SegmentBar,
+  weatherCells,
+} from "../components/capture/shared";
 import { LocationMap } from "../components/LocationMap";
+import { IconButton, ScreenHeader, SectionHeading, Tag } from "../components/pixel";
+import { PixelIcon } from "../components/PixelIcon";
+import { Text } from "../components/RetroText";
 import { ZoomableImageViewer } from "../components/ZoomableImageViewer";
 import type { DexStackParamList } from "../navigation/types";
 import {
@@ -23,73 +35,34 @@ import {
   getSightingById,
   getSightingDetections,
   getSightingPhotos,
+  getSightingsForTaxon,
   type Sighting,
 } from "../storage/collection";
-import { describeObservation, formatObservation, type TaxonInfo } from "../taxonomy";
-import { headingFont, pixelFont, pixelPanel, RETRO } from "../theme/retro";
-import { usePaletteStyleRefresh } from "../theme/ThemeProvider";
-
-// One distinct color per name component, reused for the underline in the name
-// line and the numbered circle in the breakdown list below it.
-const COMPONENT_COLORS = [
-  "#5a86d4", // blue
-  "#e0a458", // amber
-  "#5fb88f", // green
-  "#c97fb0", // mauve
-  "#d4775a", // terracotta
-  "#7f9fd4", // periwinkle
-  "#b0c95a", // lime
-  "#5ac9c0", // teal
-];
-
-const componentColor = (index: number) =>
-  COMPONENT_COLORS[index % COMPONENT_COLORS.length];
-
-type NameSegment = { text: string; colorIndex: number | null };
-
-// Rebuild the classification name from its components so each word can be
-// underlined in the color that matches its numbered list item. Mirrors the
-// joining rules in formatObservation (lowercased modifiers, "with" features).
-function buildNameSegments(components: TaxonInfo[]): NameSegment[] {
-  const segments: NameSegment[] = [];
-  let firstFeature = true;
-  let firstAccessory = true;
-  components.forEach((c, i) => {
-    switch (c.kind) {
-      case "genus":
-      case "special":
-        segments.push({ text: c.name, colorIndex: i });
-        break;
-      case "species":
-      case "variety":
-        segments.push({ text: " ", colorIndex: null });
-        segments.push({ text: c.name.toLowerCase(), colorIndex: i });
-        break;
-      case "feature":
-        segments.push({ text: firstFeature ? " with " : ", ", colorIndex: null });
-        segments.push({ text: c.name.toLowerCase(), colorIndex: i });
-        firstFeature = false;
-        break;
-      case "accessory":
-        segments.push({
-          text: firstAccessory ? " and " : ", ",
-          colorIndex: null,
-        });
-        segments.push({ text: c.name.toLowerCase(), colorIndex: i });
-        firstAccessory = false;
-        break;
-    }
-  });
-  return segments;
-}
-import { formatRelativeTime } from "../utils/time";
+import {
+  describeObservation,
+  formatObservation,
+  observationRarity,
+  type TaxonInfo,
+} from "../taxonomy";
+import { headingFont, withAlpha, type RetroPalette } from "../theme/retro";
+import { useAppTheme } from "../theme/ThemeProvider";
+import { weather } from "../weather";
 
 type Props = NativeStackScreenProps<DexStackParamList, "SightingDetail">;
 
+/** Left-bar colour per name word, cycling through the palette accents. */
+const wordColor = (c: RetroPalette, i: number) =>
+  [c.sky, c.yellow, c.green, c.red, c.paper][i % 5];
+
+/** First sentence of a description, as a fallback one-liner. */
+const firstSentence = (text: string) => {
+  const m = text.match(/^.*?[.!?](\s|$)/);
+  return (m ? m[0] : text).trim();
+};
+
 export function SightingDetailScreen({ navigation, route }: Props) {
-  usePaletteStyleRefresh(() => {
-    styles = createStyles();
-  });
+  const { colors } = useAppTheme();
+  const s = useMemo(() => createStyles(colors), [colors]);
   const { sightingId } = route.params;
   const { width } = useWindowDimensions();
   const [sighting, setSighting] = useState<Sighting | null>(null);
@@ -99,65 +72,21 @@ export function SightingDetailScreen({ navigation, route }: Props) {
   const [pageIndex, setPageIndex] = useState(0);
   const [zoomUri, setZoomUri] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
-
-  const onDelete = () => {
-    Alert.alert(
-      "Delete observation?",
-      "This permanently removes this observation and its photos from your dex. This can't be undone.",
-      [
-        { text: "Cancel", style: "cancel" },
-        {
-          text: "Delete",
-          style: "destructive",
-          onPress: async () => {
-            setDeleting(true);
-            try {
-              await deleteSighting(sightingId);
-              navigation.goBack();
-            } catch (e) {
-              setDeleting(false);
-              Alert.alert(
-                "Delete failed",
-                e instanceof Error
-                  ? e.message
-                  : "Could not delete this observation."
-              );
-            }
-          },
-        },
-      ]
-    );
-  };
-
-  useLayoutEffect(() => {
-    navigation.setOptions({
-      headerRight: () =>
-        sighting ? (
-          <Pressable
-            onPress={onDelete}
-            disabled={deleting}
-            accessibilityLabel="Delete observation"
-            hitSlop={8}
-            style={({ pressed }) => pressed && styles.pressed}
-          >
-            <Text style={styles.deleteText}>[DELETE]</Text>
-          </Pressable>
-        ) : null,
-    });
-    // onDelete closes over sightingId/navigation, both stable per screen.
-  }, [navigation, sighting, deleting]);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [firsts, setFirsts] = useState<TaxonInfo[]>([]);
+  const [conditions, setConditions] = useState<WeatherContext | null>(null);
 
   useEffect(() => {
     let active = true;
     (async () => {
       try {
-        const [s, p, d] = await Promise.all([
+        const [sg, p, d] = await Promise.all([
           getSightingById(sightingId),
           getSightingPhotos(sightingId),
           getSightingDetections(sightingId),
         ]);
         if (active) {
-          setSighting(s);
+          setSighting(sg);
           setPhotos(p);
           setDetections(d);
         }
@@ -172,364 +101,420 @@ export function SightingDetailScreen({ navigation, route }: Props) {
     };
   }, [sightingId]);
 
+  // "First <taxon>" tags: taxa whose earliest sighting is this one. Read-only.
+  useEffect(() => {
+    if (!sighting) return;
+    let active = true;
+    (async () => {
+      try {
+        const components = describeObservation(sighting.observation);
+        const results = await Promise.all(
+          components.map((c) => getSightingsForTaxon(c.kind, c.id))
+        );
+        const out = components.filter((_, i) => {
+          const list = results[i];
+          if (list.length === 0) return false;
+          const earliest = list.reduce((a, b) => (b.createdAt < a.createdAt ? b : a));
+          return earliest.id === sighting.id;
+        });
+        if (active) setFirsts(out);
+      } catch {
+        // Tags are decorative; skip on failure.
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [sighting]);
+
+  // Conditions at capture, fetched lazily; the section hides on null/failure.
+  useEffect(() => {
+    if (!sighting || sighting.latitude === null || sighting.longitude === null) return;
+    let active = true;
+    weather
+      .getContext(
+        { latitude: sighting.latitude, longitude: sighting.longitude },
+        new Date(sighting.observedAt ?? sighting.createdAt)
+      )
+      .then((ctx) => active && setConditions(ctx))
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [sighting]);
+
+  const name = sighting ? formatObservation(sighting.observation) : "";
+
+  const onDelete = () => {
+    setMenuOpen(false);
+    const n = photos.length;
+    Alert.alert(
+      "Delete observation?",
+      `This permanently removes “${name}” and its ${n} photo${
+        n === 1 ? "" : "s"
+      } from your Dex. This can't be undone.`,
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Delete",
+          style: "destructive",
+          onPress: async () => {
+            setDeleting(true);
+            try {
+              await deleteSighting(sightingId);
+              navigation.goBack();
+            } catch (e) {
+              setDeleting(false);
+              Alert.alert(
+                "Delete failed",
+                e instanceof Error ? e.message : "Could not delete this observation."
+              );
+            }
+          },
+        },
+      ]
+    );
+  };
+
+  const onShare = async () => {
+    setMenuOpen(false);
+    const uri = photos[pageIndex] ?? photos[0];
+    if (!uri) return;
+    try {
+      if (!(await Sharing.isAvailableAsync())) {
+        Alert.alert("Sharing unavailable", "This device can't share files.");
+        return;
+      }
+      await Sharing.shareAsync(uri, { mimeType: "image/jpeg", dialogTitle: name });
+    } catch (e) {
+      if (__DEV__) console.warn("[detail] share failed:", e);
+    }
+  };
+
+  const header = (
+    <ScreenHeader
+      title="Observation"
+      onBack={() => navigation.goBack()}
+      right={
+        sighting ? (
+          <IconButton
+            icon="more-horizontal"
+            label="More actions: share photo, delete"
+            onPress={() => setMenuOpen(true)}
+            disabled={deleting}
+          />
+        ) : undefined
+      }
+    />
+  );
+
   if (!loaded) {
-    return <View style={styles.container} />;
+    return <View style={s.container}>{header}</View>;
   }
   if (!sighting) {
     return (
-      <View style={[styles.container, styles.centered]}>
-        <Text style={styles.missing}>This observation could not be found.</Text>
+      <View style={s.container}>
+        {header}
+        <View style={s.centered}>
+          <Text style={s.missing}>This observation could not be found.</Text>
+        </View>
       </View>
     );
   }
 
   const components = describeObservation(sighting.observation);
-  const nameSegments = buildNameSegments(components);
+  const rarity = observationRarity(sighting.observation);
+  const runnerUp = sighting.guesses[1];
+  const cells = conditions ? weatherCells(conditions) : [];
+  const heroH = Math.round(width * 1.02);
 
   const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
     const i = Math.round(e.nativeEvent.contentOffset.x / width);
     if (i !== pageIndex) setPageIndex(i);
   };
 
+  const openGenera = () => {
+    // The Genera tab lives on the parent tab navigator.
+    navigation.getParent()?.navigate("GenusTab");
+  };
+
   return (
-    <ScrollView
-      style={styles.container}
-      contentContainerStyle={styles.content}
-    >
-      {photos.length > 0 ? (
-        <View>
-          <ScrollView
-            horizontal
-            pagingEnabled
-            showsHorizontalScrollIndicator={false}
-            onMomentumScrollEnd={onScroll}
-          >
-            {photos.map((uri, i) => (
-              <Pressable key={uri} onPress={() => setZoomUri(uri)}>
-                <BoxedImage
-                  uri={uri}
-                  boxes={detections
-                    .filter((d) => d.photoIndex === i)
-                    .map((d) => d.box)}
-                  width={width}
-                  height={width}
-                  resizeMode="cover"
-                />
-              </Pressable>
-            ))}
-          </ScrollView>
-          {photos.length > 1 ? (
-            <View style={styles.pager}>
-              <View style={styles.dots}>
-                {photos.map((_, i) => (
-                  <View
-                    key={i}
-                    style={[styles.dot, i === pageIndex && styles.dotActive]}
+    <View style={s.container}>
+      {header}
+      <ScrollView contentContainerStyle={{ paddingBottom: 32 }}>
+        {photos.length > 0 ? (
+          <View style={s.hero}>
+            <ScrollView
+              horizontal
+              pagingEnabled
+              showsHorizontalScrollIndicator={false}
+              onMomentumScrollEnd={onScroll}
+            >
+              {photos.map((uri, i) => (
+                <Pressable
+                  key={uri}
+                  onPress={() => setZoomUri(uri)}
+                  accessibilityRole="imagebutton"
+                  accessibilityLabel={`Photo ${i + 1} of ${photos.length} of ${name}. Tap to zoom`}
+                >
+                  <PhotoWithBoxes
+                    uri={uri}
+                    width={width}
+                    height={heroH}
+                    boxes={detections
+                      .filter((d) => d.photoIndex === i)
+                      .map((d) => ({ box: d.box, color: colors.yellow }))}
+                  />
+                </Pressable>
+              ))}
+            </ScrollView>
+            {photos.length > 1 ? (
+              <PhotoTag
+                label={`${pageIndex + 1} / ${photos.length}${pageIndex < photos.length - 1 ? " ›" : ""}`}
+                style={{ right: 10, bottom: 10 }}
+              />
+            ) : null}
+          </View>
+        ) : (
+          <View style={[s.noPhoto, { height: width * 0.6 }]}>
+            <PixelIcon name="cloud" size={48} color={colors.panelLight} />
+            <Text style={{ fontSize: 13, color: colors.muted }}>No photos saved</Text>
+          </View>
+        )}
+
+        <View style={s.body}>
+          <View style={{ gap: 8 }}>
+            <Text accessibilityRole="header" style={s.title}>
+              {name.toUpperCase()}
+            </Text>
+            <Text style={s.meta}>
+              {percent(sighting.confidence)} confidence ·{" "}
+              {formatDateTime(sighting.observedAt ?? sighting.createdAt)}
+            </Text>
+            {rarity || firsts.length > 0 ? (
+              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
+                {rarity ? (
+                  <Tag tone={isNotableRarity(rarity.id) ? "rare" : "muted"} label={rarity.label} />
+                ) : null}
+                {firsts.map((t) => (
+                  <Tag
+                    key={`${t.kind}:${t.id}`}
+                    tone="new"
+                    label={`First ${t.kind === "genus" || t.kind === "special" ? t.name : t.name.toLowerCase()}`}
                   />
                 ))}
               </View>
-              <View style={styles.counter}>
-                <Text style={styles.counterText}>
-                  {pageIndex + 1} / {photos.length}
+            ) : null}
+          </View>
+
+          {sighting.reasoning ? <Text style={s.reasoning}>{sighting.reasoning}</Text> : null}
+
+          {components.length > 0 ? (
+            <View style={{ gap: 8 }}>
+              <SectionHeading label="What the name means" />
+              {components.map((c, i) => (
+                <Pressable
+                  key={`${c.kind}:${c.id}`}
+                  onPress={openGenera}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${c.name}, ${c.kindLabel}. ${c.etymology ?? ""}`}
+                  accessibilityHint="Opens the Genera guide"
+                  style={({ pressed }) => [s.wordRow, pressed && { opacity: 0.8 }]}
+                >
+                  <View style={[s.wordBar, { backgroundColor: wordColor(colors, i) }]} />
+                  <View style={{ flex: 1, gap: 2 }}>
+                    <View style={{ flexDirection: "row", alignItems: "baseline", gap: 8, flexWrap: "wrap" }}>
+                      <Text style={s.word}>
+                        {c.kind === "genus" || c.kind === "special" ? c.name : c.name.toLowerCase()}
+                      </Text>
+                      <Text style={[s.rank, { color: wordColor(colors, i) }]}>
+                        {c.kindLabel.toUpperCase()}
+                      </Text>
+                    </View>
+                    <Text style={s.meaning}>{c.etymology ?? firstSentence(c.description)}</Text>
+                  </View>
+                  <PixelIcon name="chevron-right" size={18} color={colors.muted} />
+                </Pressable>
+              ))}
+            </View>
+          ) : null}
+
+          {runnerUp ? (
+            <View style={{ gap: 8 }}>
+              <SectionHeading label="Runner-up" />
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+                <Text style={{ flex: 1, fontSize: 14, color: colors.white }}>
+                  {formatObservation(runnerUp.observation)}
+                </Text>
+                <SegmentBar
+                  value={runnerUp.confidence}
+                  color={colors.muted}
+                  width={90}
+                  label={`${percent(runnerUp.confidence)} confidence`}
+                />
+                <Text style={{ fontSize: 12, color: colors.muted }}>
+                  {percent(runnerUp.confidence)}
                 </Text>
               </View>
             </View>
           ) : null}
-        </View>
-      ) : (
-        <View style={[styles.noPhoto, { height: width * 0.6 }]}>
-          <PixelIcon name="cloud" size={48} color="#3a4a66" />
-          <Text style={styles.noPhotoText}>No photos saved</Text>
-        </View>
-      )}
 
-      <View style={styles.body}>
-        <Text style={styles.title}>
-          {formatObservation(sighting.observation)}
-        </Text>
-        <Text style={styles.meta}>
-          {Math.round(sighting.confidence * 100)}% confidence ·{" "}
-          {formatRelativeTime(sighting.observedAt ?? sighting.createdAt)}
-        </Text>
-
-        {sighting.reasoning ? (
-          <View style={styles.reasoningBox}>
-            <Text style={styles.reasoning}>{sighting.reasoning}</Text>
-          </View>
-        ) : null}
-
-        <View style={styles.drawerSpacer} />
-        <Drawer title="Name Explanation" defaultOpen>
-          <Text style={styles.nameLine}>
-            {nameSegments.map((seg, i) =>
-              seg.colorIndex === null ? (
-                <Text key={i}>{seg.text}</Text>
-              ) : (
-                <Text
-                  key={i}
-                  style={{
-                    color: componentColor(seg.colorIndex),
-                    textDecorationLine: "underline",
-                    textDecorationColor: componentColor(seg.colorIndex),
-                  }}
-                >
-                  {seg.text}
-                </Text>
-              )
-            )}
-          </Text>
-          {components.map((c, i) => (
-            <ComponentItem key={`${c.kind}:${c.id}`} info={c} index={i} />
-          ))}
-        </Drawer>
-
-        {sighting.guesses.length > 1 ? (
-          <Drawer title="Other guesses">
-            {sighting.guesses.slice(1).map((g, i) => (
-              <View key={i} style={styles.guessRow}>
-                <Text style={styles.guessName}>
-                  {formatObservation(g.observation)}
-                </Text>
-                <Text style={styles.guessConfidence}>
-                  {Math.round(g.confidence * 100)}%
-                </Text>
+          {cells.length > 0 ? (
+            <View style={{ gap: 8 }}>
+              <SectionHeading label="Conditions at capture" />
+              <View style={s.grid}>
+                {cells.map((cell) => (
+                  <View key={cell.k} style={s.cell}>
+                    <Text style={s.cellKey}>{cell.k}</Text>
+                    <Text style={s.cellValue}>{cell.v}</Text>
+                  </View>
+                ))}
               </View>
-            ))}
-          </Drawer>
-        ) : null}
+            </View>
+          ) : null}
 
-        <Drawer title="Location">
-          <LocationMap
-            latitude={sighting.latitude}
-            longitude={sighting.longitude}
-          />
-        </Drawer>
+          <View style={{ gap: 8 }}>
+            <SectionHeading label="Where" />
+            <LocationMap latitude={sighting.latitude} longitude={sighting.longitude} />
+          </View>
 
-        {sighting.modelVersion ? (
-          <Text style={styles.modelVersion}>
-            Identified by {sighting.modelVersion}
-          </Text>
-        ) : null}
-      </View>
+          {sighting.modelVersion ? (
+            <Text style={s.footnote}>Identified by {prettyModel(sighting.modelVersion)}</Text>
+          ) : null}
+        </View>
+      </ScrollView>
 
       <ZoomableImageViewer uri={zoomUri} onClose={() => setZoomUri(null)} />
-    </ScrollView>
-  );
-}
 
-function ComponentItem({ info, index }: { info: TaxonInfo; index: number }) {
-  const color = componentColor(index);
-  return (
-    <View style={styles.componentItem}>
-      <View style={[styles.numberCircle, { backgroundColor: color }]}>
-        <Text style={styles.numberText}>{index + 1}</Text>
-      </View>
-      <View style={styles.componentBody}>
-        <View style={styles.componentHeader}>
-          <Text style={styles.componentName}>{info.name}</Text>
-          <Text style={styles.componentKind}>{info.kindLabel}</Text>
-        </View>
-        {info.etymology ? (
-          <Text style={styles.etymology}>{info.etymology}</Text>
-        ) : null}
-        <Text style={styles.componentDesc}>{info.description}</Text>
-      </View>
+      <ActionMenu
+        visible={menuOpen}
+        onClose={() => setMenuOpen(false)}
+        colors={colors}
+        items={[
+          ...(photos.length > 0
+            ? [{ label: "Share photo", icon: "share" as const, onPress: onShare }]
+            : []),
+          { label: "Delete observation…", icon: "trash" as const, onPress: onDelete, destructive: true },
+        ]}
+      />
     </View>
   );
 }
 
-const createStyles = () => StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: RETRO.background,
-  },
-  content: {
-    paddingBottom: 32,
-  },
-  centered: {
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  pressed: {
-    opacity: 0.6,
-  },
-  deleteText: {
-    ...headingFont,
-    color: RETRO.red,
-    fontSize: 11,
-  },
-  missing: {
-    color: "#8a9bb8",
-    fontSize: 15,
-  },
-  pager: {
-    position: "absolute",
-    bottom: 12,
-    left: 0,
-    right: 0,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  dots: {
-    flexDirection: "row",
-    gap: 6,
-  },
-  dot: {
-    width: 7,
-    height: 7,
-    borderRadius: 4,
-    backgroundColor: "rgba(255,255,255,0.4)",
-  },
-  dotActive: {
-    backgroundColor: "#fff",
-  },
-  counter: {
-    position: "absolute",
-    right: 12,
-    backgroundColor: "rgba(16,24,47,0.9)",
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 2,
-    borderWidth: 2,
-    borderColor: RETRO.paper,
-  },
-  counterText: {
-    ...pixelFont,
-    color: RETRO.paper,
-    fontSize: 10,
-    fontWeight: "900",
-  },
-  noPhoto: {
-    backgroundColor: RETRO.panel,
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 8,
-  },
-  noPhotoText: {
-    color: "#6b7a96",
-    fontSize: 13,
-  },
-  body: {
-    padding: 20,
-  },
-  title: {
-    ...headingFont,
-    color: RETRO.paper,
-    fontSize: 21,
-    fontWeight: "900",
-    textTransform: "capitalize",
-  },
-  meta: {
-    ...pixelFont,
-    color: RETRO.yellow,
-    fontSize: 11,
-    marginTop: 4,
-  },
-  reasoningBox: {
-    ...pixelPanel,
-    backgroundColor: RETRO.panel,
-    padding: 14,
-    marginTop: 16,
-  },
-  reasoning: {
-    color: RETRO.paper,
-    fontSize: 13,
-    lineHeight: 20,
-  },
-  drawerSpacer: {
-    marginTop: 24,
-  },
-  nameLine: {
-    ...pixelFont,
-    color: RETRO.paper,
-    fontSize: 18,
-    fontWeight: "600",
-    lineHeight: 26,
-    marginBottom: 16,
-  },
-  componentItem: {
-    flexDirection: "row",
-    alignItems: "flex-start",
-    gap: 12,
-    marginBottom: 16,
-  },
-  numberCircle: {
-    width: 24,
-    height: 24,
-    borderRadius: 2,
-    borderWidth: 2,
-    borderColor: RETRO.ink,
-    alignItems: "center",
-    justifyContent: "center",
-    marginTop: 1,
-  },
-  numberText: {
-    color: "#0b1220",
-    fontSize: 13,
-    fontWeight: "800",
-  },
-  componentBody: {
-    flex: 1,
-  },
-  componentHeader: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "baseline",
-  },
-  componentName: {
-    ...pixelFont,
-    color: RETRO.paper,
-    fontSize: 15,
-    fontWeight: "900",
-  },
-  componentKind: {
-    ...pixelFont,
-    color: RETRO.yellow,
-    fontSize: 11,
-    fontWeight: "700",
-    textTransform: "uppercase",
-    letterSpacing: 0.5,
-  },
-  etymology: {
-    color: RETRO.muted,
-    fontSize: 12,
-    marginTop: 4,
-  },
-  componentDesc: {
-    color: RETRO.paper,
-    fontSize: 13,
-    lineHeight: 19,
-    marginTop: 8,
-  },
-  modelVersion: {
-    color: "#6b7a96",
-    fontSize: 11,
-    marginTop: 20,
-    textAlign: "center",
-  },
-  guessRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    paddingVertical: 8,
-    borderBottomWidth: 1,
-    borderColor: "#1d2940",
-  },
-  guessName: {
-    ...pixelFont,
-    color: RETRO.paper,
-    fontSize: 15,
-    flex: 1,
-    textTransform: "capitalize",
-  },
-  guessConfidence: {
-    ...pixelFont,
-    color: RETRO.yellow,
-    fontSize: 13,
-    fontWeight: "600",
-  },
-});
+/** Small dropdown anchored under the header's ⋯ button. */
+function ActionMenu({
+  visible,
+  onClose,
+  items,
+  colors,
+}: {
+  visible: boolean;
+  onClose: () => void;
+  items: { label: string; icon: "share" | "trash"; onPress: () => void; destructive?: boolean }[];
+  colors: RetroPalette;
+}) {
+  const insets = useSafeAreaInsets();
+  return (
+    <Modal visible={visible} transparent animationType="none" onRequestClose={onClose}>
+      <Pressable
+        style={[StyleSheet.absoluteFill, { backgroundColor: withAlpha(colors.ink, 0.4) }]}
+        onPress={onClose}
+        accessibilityRole="button"
+        accessibilityLabel="Close menu"
+      />
+      <View
+        accessibilityRole="menu"
+        style={{
+          position: "absolute",
+          right: 12,
+          top: insets.top + 58,
+          minWidth: 220,
+          backgroundColor: colors.panel,
+          borderWidth: 3,
+          borderColor: colors.ink,
+          shadowColor: colors.ink,
+          shadowOffset: { width: 4, height: 4 },
+          shadowOpacity: 1,
+          shadowRadius: 0,
+          elevation: 6,
+        }}
+      >
+        {items.map((item, i) => {
+          const color = item.destructive ? colors.red : colors.white;
+          return (
+            <Pressable
+              key={item.label}
+              onPress={item.onPress}
+              accessibilityRole="menuitem"
+              accessibilityLabel={item.label}
+              style={({ pressed }) => ({
+                minHeight: 48,
+                paddingHorizontal: 14,
+                flexDirection: "row",
+                alignItems: "center",
+                gap: 10,
+                borderTopWidth: i > 0 ? 2 : 0,
+                borderColor: colors.ink,
+                backgroundColor: pressed ? colors.panelLight : "transparent",
+              })}
+            >
+              <PixelIcon name={item.icon} size={18} color={color} />
+              <Text style={{ fontSize: 14, color }}>{item.label}</Text>
+            </Pressable>
+          );
+        })}
+      </View>
+    </Modal>
+  );
+}
 
-let styles = createStyles();
-
+const createStyles = (c: RetroPalette) =>
+  StyleSheet.create({
+    container: { flex: 1, backgroundColor: c.background },
+    centered: { flex: 1, alignItems: "center", justifyContent: "center" },
+    missing: { color: c.muted, fontSize: 15 },
+    hero: { borderBottomWidth: 3, borderColor: c.ink },
+    noPhoto: {
+      backgroundColor: c.panel,
+      alignItems: "center",
+      justifyContent: "center",
+      gap: 8,
+    },
+    body: { padding: 16, gap: 20 },
+    title: {
+      fontFamily: headingFont.fontFamily,
+      fontSize: 20,
+      lineHeight: 24,
+      letterSpacing: 1,
+      color: c.paper,
+    },
+    meta: { fontSize: 13, color: c.muted },
+    reasoning: { fontSize: 15, lineHeight: 22, color: c.white },
+    wordRow: {
+      minHeight: 56,
+      paddingVertical: 8,
+      paddingHorizontal: 12,
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 12,
+      backgroundColor: c.panel,
+      borderWidth: 3,
+      borderColor: c.ink,
+    },
+    wordBar: { width: 6, alignSelf: "stretch" },
+    word: { fontSize: 15, fontWeight: "700", color: c.white },
+    rank: { fontFamily: headingFont.fontFamily, fontSize: 9, letterSpacing: 1 },
+    meaning: { fontSize: 12, color: c.muted },
+    grid: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+    cell: {
+      flexBasis: "47%",
+      flexGrow: 1,
+      paddingVertical: 8,
+      paddingHorizontal: 10,
+      gap: 2,
+      backgroundColor: c.panel,
+    },
+    cellKey: { fontFamily: headingFont.fontFamily, fontSize: 9, letterSpacing: 1, color: c.muted },
+    cellValue: { fontSize: 15, fontWeight: "700", color: c.white },
+    footnote: { fontSize: 11, color: c.muted },
+  });

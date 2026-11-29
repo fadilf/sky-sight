@@ -66,7 +66,8 @@ function DexStackNavigator() {
       <DexStack.Screen
         name="SightingDetail"
         component={SightingDetailScreen}
-        options={{ title: "Observation" }}
+        // The screen draws its own ScreenHeader (back + ⋯ menu).
+        options={{ title: "Observation", headerShown: false }}
       />
     </DexStack.Navigator>
   );
