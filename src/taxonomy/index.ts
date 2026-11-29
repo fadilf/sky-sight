@@ -104,6 +104,21 @@ export const observationToTaxa = (obs: Observation): TaxonRef[] => {
   return refs;
 };
 
+const dexNumberIndex = new Map(
+  allTaxa.map((ref, i) => [`${ref.kind}:${ref.id}`, i + 1] as const)
+);
+
+/**
+ * Fixed dex number for a taxon (1-based position in `allTaxa`), e.g. 15. Stable
+ * as long as taxonomy.json keeps its order; undefined for unknown taxa.
+ */
+export const dexNumber = (kind: TaxonKind, id: string): number | undefined =>
+  dexNumberIndex.get(`${kind}:${id}`);
+
+/** "#015"-style label for a dex number. */
+export const formatDexNumber = (n: number): string =>
+  `#${String(n).padStart(3, "0")}`;
+
 /** Stable string key for a taxon, e.g. "genus:cumulus". */
 export const taxonKey = (kind: TaxonKind, id: string): string =>
   `${kind}:${id}`;
