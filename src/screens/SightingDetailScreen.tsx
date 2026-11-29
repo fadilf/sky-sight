@@ -1,3 +1,4 @@
+import { useNavigation, type NavigationProp, type ParamListBase } from "@react-navigation/native";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import * as Sharing from "expo-sharing";
 import { useEffect, useMemo, useState } from "react";
@@ -9,6 +10,7 @@ import {
   StyleSheet,
   useWindowDimensions,
   View,
+  type LayoutChangeEvent,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
 } from "react-native";
@@ -61,10 +63,38 @@ const firstSentence = (text: string) => {
 };
 
 export function SightingDetailScreen({ navigation, route }: Props) {
+  return (
+    <SightingDetailView
+      sightingId={route.params.sightingId}
+      onBack={() => navigation.goBack()}
+      onDeleted={() => navigation.goBack()}
+    />
+  );
+}
+
+/**
+ * The observation page itself, usable as a pushed screen or inside the Dex's
+ * expanding overlay. `onBack` closes it; `onDeleted` runs after a confirmed
+ * delete succeeded.
+ */
+export function SightingDetailView({
+  sightingId,
+  onBack,
+  onDeleted,
+}: {
+  sightingId: string;
+  onBack: () => void;
+  onDeleted: () => void;
+}) {
+  const navigation = useNavigation<NavigationProp<ParamListBase>>();
   const { colors } = useAppTheme();
   const s = useMemo(() => createStyles(colors), [colors]);
-  const { sightingId } = route.params;
-  const { width } = useWindowDimensions();
+  const { width: windowWidth } = useWindowDimensions();
+  // Measured so the photo pager also lines up inside the Dex overlay (which is
+  // narrower than the window by its border).
+  const [measuredWidth, setMeasuredWidth] = useState(0);
+  const width = measuredWidth || windowWidth;
+  const onRootLayout = (e: LayoutChangeEvent) => setMeasuredWidth(e.nativeEvent.layout.width);
   const [sighting, setSighting] = useState<Sighting | null>(null);
   const [photos, setPhotos] = useState<string[]>([]);
   const [detections, setDetections] = useState<Detection[]>([]);
@@ -162,7 +192,7 @@ export function SightingDetailScreen({ navigation, route }: Props) {
             setDeleting(true);
             try {
               await deleteSighting(sightingId);
-              navigation.goBack();
+              onDeleted();
             } catch (e) {
               setDeleting(false);
               Alert.alert(
@@ -194,7 +224,7 @@ export function SightingDetailScreen({ navigation, route }: Props) {
   const header = (
     <ScreenHeader
       title="Observation"
-      onBack={() => navigation.goBack()}
+      onBack={onBack}
       right={
         sighting ? (
           <IconButton
@@ -209,11 +239,11 @@ export function SightingDetailScreen({ navigation, route }: Props) {
   );
 
   if (!loaded) {
-    return <View style={s.container}>{header}</View>;
+    return <View style={s.container} onLayout={onRootLayout}>{header}</View>;
   }
   if (!sighting) {
     return (
-      <View style={s.container}>
+      <View style={s.container} onLayout={onRootLayout}>
         {header}
         <View style={s.centered}>
           <Text style={s.missing}>This observation could not be found.</Text>
@@ -239,7 +269,7 @@ export function SightingDetailScreen({ navigation, route }: Props) {
   };
 
   return (
-    <View style={s.container}>
+    <View style={s.container} onLayout={onRootLayout}>
       {header}
       <ScrollView contentContainerStyle={{ paddingBottom: 32 }}>
         {photos.length > 0 ? (

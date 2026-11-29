@@ -2,7 +2,7 @@ import { useFocusEffect } from "@react-navigation/native";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import * as DocumentPicker from "expo-document-picker";
 import { Directory } from "expo-file-system";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import {
   Alert,
   Pressable,
@@ -22,6 +22,12 @@ import {
 } from "../components/pixel";
 import { DexHeaderButton } from "../components/dex/DexHeaderButton";
 import { DexLogTile } from "../components/dex/DexLogTile";
+import {
+  ExpandingOverlay,
+  useReduceMotion,
+  type Frame,
+} from "../components/ExpandingOverlay";
+import { SightingDetailView } from "./SightingDetailScreen";
 import {
   BAND_FILTERS,
   buildEntries,
@@ -73,6 +79,13 @@ export function DexGalleryScreen({ navigation }: Props) {
   const [query, setQuery] = useState("");
   const [band, setBand] = useState<BandFilter>("all");
   const [headerHeight, setHeaderHeight] = useState(0);
+  // Observation opened in place: the tapped tile grows into the detail page.
+  const [opened, setOpened] = useState<{ id: string; from: Frame } | null>(null);
+  const [closing, setClosing] = useState(false);
+  const [size, setSize] = useState<{ w: number; h: number } | null>(null);
+  const containerRef = useRef<View>(null);
+  const tileViews = useRef(new Map<string, View>());
+  const reduceMotion = useReduceMotion();
 
   const toggleMenu = (menu: Exclude<OpenMenu, "none">) =>
     setOpenMenu((open) => (open === menu ? "none" : menu));
@@ -200,10 +213,49 @@ export function DexGalleryScreen({ navigation }: Props) {
   const tileSize = Math.floor(
     (width - PAGE_PADDING * 2 - COLUMN_GAP * (COLUMNS - 1)) / COLUMNS
   );
+  const registerTile = useCallback((id: string, view: View | null) => {
+    if (view) tileViews.current.set(id, view);
+    else tileViews.current.delete(id);
+  }, []);
+
   const openSighting = useCallback(
-    (id: string) => navigation.navigate("SightingDetail", { sightingId: id }),
-    [navigation]
+    (id: string) => {
+      if (opened) return;
+      const tile = tileViews.current.get(id);
+      const container = containerRef.current;
+      // Without a measured screen or tile, fall back to the regular push.
+      if (!size || !tile || !container) {
+        navigation.navigate("SightingDetail", { sightingId: id });
+        return;
+      }
+      setOpenMenu("none");
+      container.measureInWindow((cx, cy) => {
+        tile.measureInWindow((x, y, w, h) => {
+          setClosing(false);
+          setOpened({
+            id,
+            from:
+              w > 0 && h > 0
+                ? { x: x - cx, y: y - cy, w, h }
+                : { x: 0, y: 0, w: size.w, h: size.h },
+          });
+        });
+      });
+    },
+    [opened, size, navigation]
   );
+
+  const requestClose = useCallback(() => setClosing(true), []);
+  const onOverlayClosed = useCallback(() => {
+    setOpened(null);
+    setClosing(false);
+  }, []);
+  const onDeleted = useCallback(() => {
+    // The tile is gone, so skip the shrink and just refresh the log.
+    setOpened(null);
+    setClosing(false);
+    void reload();
+  }, [reload]);
 
   const total = sightings.length;
   const filtering = band !== "all" || (searchOpen && query.trim().length > 0);
@@ -227,11 +279,12 @@ export function DexGalleryScreen({ navigation }: Props) {
             entry={entry}
             size={tileSize}
             onPress={openSighting}
+            register={registerTile}
           />
         ))}
       </View>
     ),
-    [tileSize, openSighting]
+    [tileSize, openSighting, registerTile]
   );
 
   const renderSectionHeader = useCallback(
@@ -250,7 +303,14 @@ export function DexGalleryScreen({ navigation }: Props) {
   );
 
   return (
-    <View style={[styles.container, { backgroundColor: colors.background }]}>
+    <View
+      ref={containerRef}
+      collapsable={false}
+      onLayout={(e) =>
+        setSize({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })
+      }
+      style={[styles.container, { backgroundColor: colors.background }]}
+    >
       <View onLayout={(e) => setHeaderHeight(e.nativeEvent.layout.height)}>
         <ScreenHeader
           title="FIELD LOG"
@@ -511,6 +571,26 @@ export function DexGalleryScreen({ navigation }: Props) {
             </Text>
           </Pressable>
         </View>
+      ) : null}
+
+      {opened && size ? (
+        <ExpandingOverlay
+          key={opened.id}
+          from={opened.from}
+          size={size}
+          fromColor={colors.panelLight}
+          closing={closing}
+          reduceMotion={reduceMotion}
+          onRequestClose={requestClose}
+          onClosed={onOverlayClosed}
+          accessibilityLabel="Observation"
+        >
+          <SightingDetailView
+            sightingId={opened.id}
+            onBack={requestClose}
+            onDeleted={onDeleted}
+          />
+        </ExpandingOverlay>
       ) : null}
     </View>
   );

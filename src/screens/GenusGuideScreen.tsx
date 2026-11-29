@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, Keyboard, ScrollView, TextInput, View } from "react-native";
 import { AltitudeChart, SpecialSection } from "../components/genera/AltitudeChart";
 import { EntryPage } from "../components/genera/EntryPage";
-import { ExpandingOverlay, type Frame } from "../components/genera/ExpandingOverlay";
+import { ExpandingOverlay, type Frame } from "../components/ExpandingOverlay";
 import {
   buildGeneraData,
   collectedSpecialIds,

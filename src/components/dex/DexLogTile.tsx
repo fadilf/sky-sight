@@ -18,10 +18,13 @@ export const DexLogTile = memo(function DexLogTile({
   entry,
   size,
   onPress,
+  register,
 }: {
   entry: LogEntry;
   size: number;
   onPress: (id: string) => void;
+  /** Receives the photo box view so the gallery can measure it for the expand animation. */
+  register?: (id: string, view: View | null) => void;
 }) {
   const { colors } = useAppTheme();
   const box = size - SHADOW;
@@ -45,6 +48,8 @@ export const DexLogTile = memo(function DexLogTile({
           }}
         />
         <View
+          ref={register ? (v) => register(entry.sighting.id, v) : undefined}
+          collapsable={false}
           style={{
             width: box,
             height: box,

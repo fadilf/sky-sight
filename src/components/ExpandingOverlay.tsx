@@ -1,7 +1,7 @@
 import { useFocusEffect } from "@react-navigation/native";
-import { useCallback, useEffect, useRef, type ReactNode } from "react";
-import { Animated, BackHandler } from "react-native";
-import { useAppTheme } from "../../theme/ThemeProvider";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { AccessibilityInfo, Animated, BackHandler } from "react-native";
+import { useAppTheme } from "../theme/ThemeProvider";
 
 export interface Frame {
   x: number;
@@ -134,4 +134,15 @@ export function ExpandingOverlay({
       </Animated.View>
     </Animated.View>
   );
+}
+
+/** Tracks the OS "reduce motion" setting. */
+export function useReduceMotion(): boolean {
+  const [reduce, setReduce] = useState(false);
+  useEffect(() => {
+    AccessibilityInfo.isReduceMotionEnabled().then(setReduce).catch(() => {});
+    const sub = AccessibilityInfo.addEventListener("reduceMotionChanged", setReduce);
+    return () => sub.remove();
+  }, []);
+  return reduce;
 }
