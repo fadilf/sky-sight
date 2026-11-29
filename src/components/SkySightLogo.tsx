@@ -1,27 +1,45 @@
-import Svg, { Path, Rect } from "react-native-svg";
+import Svg, { Rect } from "react-native-svg";
+
+/**
+ * The simplified Sky Sight mark: viewfinder corners around a pixel cloud, on a
+ * 24-cell grid. Same cells as assets/sky-sight-mark.svg (the app icon), which
+ * is generated from this list.
+ */
+const MARK_RECTS: readonly [number, number, number, number][] = [
+  [2, 2, 7, 2], [2, 4, 2, 5],
+  [15, 2, 7, 2], [20, 4, 2, 5],
+  [2, 20, 7, 2], [2, 15, 2, 5],
+  [15, 20, 7, 2], [20, 15, 2, 5],
+  [10, 9, 3, 2], [8, 11, 8, 2], [7, 13, 10, 2],
+];
 
 type Props = {
   size: number;
+  /** Mark colour; defaults to the icon's cream. Pass the tab tint to match other icons. */
+  color?: string;
+  /** Fill the square behind the mark (the app-icon look). */
   showBackground?: boolean;
+  backgroundColor?: string;
 };
 
-/** The Sky Sight app mark, drawn on the same 8 px grid as its source SVG. */
-export function SkySightLogo({ size, showBackground = true }: Props) {
+export function SkySightLogo({
+  size,
+  color = "#fbfff7",
+  showBackground = false,
+  backgroundColor = "#17475b",
+}: Props) {
   return (
     <Svg
       width={size}
       height={size}
-      viewBox="0 0 256 256"
+      viewBox="0 0 24 24"
       accessibilityLabel="Sky Sight"
       role="img"
     >
-      {showBackground ? <Rect width="256" height="256" fill="#17475b" /> : null}
-      <Path fill="#fbfff7" d="M32 96V32h64v16H48v48zM160 32h64v64h-16V48h-48zM32 160h16v48h48v16H32zM208 160h16v64h-64v-16h48z" />
-      <Path fill="#10283b" d="M72 176v-16h16v-24h16v-16h16V96h40v16h24v16h16v24h16v24h-16v16H72z" />
-      <Path fill="#efffe9" d="M56 160v-16h16v-24h16v-16h16V80h40v16h24v16h16v24h16v24h-16v16H56z" />
-      <Path fill="#fbfff7" d="M104 104h16V88h32v16h24v16h16v24h-16v-16h-24v-16h-32v16h-16z" />
-      <Path fill="#f5cf5c" d="M72 144h16v16H72zm16 16h16v16H88z" />
-      <Rect x="120" y="136" width="16" height="16" fill="#28677a" />
+      {showBackground ? <Rect width={24} height={24} fill={backgroundColor} /> : null}
+      {MARK_RECTS.map(([x, y, w, h], i) => (
+        <Rect key={i} x={x} y={y} width={w} height={h} fill={color} />
+      ))}
     </Svg>
   );
 }
