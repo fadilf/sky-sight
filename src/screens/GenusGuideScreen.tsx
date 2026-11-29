@@ -1,4 +1,10 @@
-import { useFocusEffect } from "@react-navigation/native";
+import {
+  useFocusEffect,
+  useNavigation,
+  useRoute,
+  type NavigationProp,
+  type RouteProp,
+} from "@react-navigation/native";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, Keyboard, ScrollView, TextInput, View } from "react-native";
 import { AltitudeChart, SpecialSection } from "../components/genera/AltitudeChart";
@@ -26,6 +32,7 @@ import { getCollectedKeys, getSightings } from "../storage/collection";
 import { taxonomy } from "../taxonomy";
 import { headingFont, pixelFont } from "../theme/retro";
 import { useAppTheme } from "../theme/ThemeProvider";
+import type { RootTabParamList } from "../navigation/types";
 
 interface OpenEntry {
   key: EntryKey;
@@ -130,6 +137,29 @@ export function GenusGuideScreen() {
     setEntry(null);
     setClosing(false);
   }, []);
+
+  // Deep link from elsewhere (e.g. an observation's "Open … in Genera"):
+  // grow the requested entry open once the screen is measured.
+  const route = useRoute<RouteProp<RootTabParamList, "GenusTab">>();
+  const navigation = useNavigation<NavigationProp<RootTabParamList>>();
+  const pendingOpen = route.params?.open;
+  useEffect(() => {
+    if (!pendingOpen || !size) return;
+    if (entry) {
+      if (entry.key === pendingOpen) {
+        navigation.setParams({ open: undefined });
+      } else {
+        // A different entry is open: drop it, then this effect reruns and opens.
+        setEntry(null);
+        setClosing(false);
+      }
+      return;
+    }
+    navigation.setParams({ open: undefined });
+    const known =
+      pendingOpen === SPECIAL_KEY || taxonomy.genera.some((g) => g.id === pendingOpen);
+    if (known) openEntry(pendingOpen);
+  }, [pendingOpen, size, entry, openEntry, navigation]);
 
   const q = query.trim().toLowerCase();
   const firstMatch = (): EntryKey | undefined => {

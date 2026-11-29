@@ -9,7 +9,8 @@ export type DexStackParamList = {
 /** Bottom-bar destinations. */
 export type RootTabParamList = {
   DexTab: NavigatorScreenParams<DexStackParamList> | undefined;
-  GenusTab: undefined;
+  /** `open`: a genus id (or the special-clouds key) to grow open on arrival. */
+  GenusTab: { open?: string } | undefined;
   MapTab: undefined;
   CameraTab: undefined;
 };

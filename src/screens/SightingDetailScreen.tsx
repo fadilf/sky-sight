@@ -27,6 +27,7 @@ import {
   weatherCells,
 } from "../components/capture/shared";
 import { LocationMap } from "../components/LocationMap";
+import { SPECIAL_KEY } from "../components/genera/model";
 import { IconButton, ScreenHeader, SectionHeading, Tag } from "../components/pixel";
 import { PixelIcon } from "../components/PixelIcon";
 import { Text } from "../components/RetroText";
@@ -87,6 +88,7 @@ export function SightingDetailView({
   onDeleted: () => void;
 }) {
   const navigation = useNavigation<NavigationProp<ParamListBase>>();
+  const [expandedWord, setExpandedWord] = useState<string | null>(null);
   const { colors } = useAppTheme();
   const s = useMemo(() => createStyles(colors), [colors]);
   const { width: windowWidth } = useWindowDimensions();
@@ -263,9 +265,11 @@ export function SightingDetailView({
     if (i !== pageIndex) setPageIndex(i);
   };
 
-  const openGenera = () => {
-    // The Genera tab lives on the parent tab navigator.
-    navigation.getParent()?.navigate("GenusTab");
+  // Genus / special rows can jump to that entry in the Genera tab, which
+  // grows the matching tile open (see GenusGuideScreen's `open` param).
+  const openInGenera = (kind: string, id: string) => {
+    const key = kind === "special" ? SPECIAL_KEY : id;
+    navigation.getParent()?.navigate("GenusTab", { open: key });
   };
 
   return (
@@ -342,13 +346,18 @@ export function SightingDetailView({
           {components.length > 0 ? (
             <View style={{ gap: 8 }}>
               <SectionHeading label="What the name means" />
-              {components.map((c, i) => (
+              {components.map((c, i) => {
+                const key = `${c.kind}:${c.id}`;
+                const open = expandedWord === key;
+                const hasEntry = c.kind === "genus" || c.kind === "special";
+                return (
+                <View key={key} style={s.wordCard}>
                 <Pressable
-                  key={`${c.kind}:${c.id}`}
-                  onPress={openGenera}
+                  onPress={() => setExpandedWord(open ? null : key)}
                   accessibilityRole="button"
+                  accessibilityState={{ expanded: open }}
                   accessibilityLabel={`${c.name}, ${c.kindLabel}. ${c.etymology ?? ""}`}
-                  accessibilityHint="Opens the Genera guide"
+                  accessibilityHint={open ? "Hides the definition" : "Shows the full definition"}
                   style={({ pressed }) => [s.wordRow, pressed && { opacity: 0.8 }]}
                 >
                   <View style={[s.wordBar, { backgroundColor: wordColor(colors, i) }]} />
@@ -363,9 +372,33 @@ export function SightingDetailView({
                     </View>
                     <Text style={s.meaning}>{c.etymology ?? firstSentence(c.description)}</Text>
                   </View>
-                  <PixelIcon name="chevron-right" size={18} color={colors.muted} />
+                  <PixelIcon
+                    name={open ? "chevron-up" : "chevron-down"}
+                    size={18}
+                    color={colors.muted}
+                  />
                 </Pressable>
-              ))}
+                {open ? (
+                  <View style={s.wordBody}>
+                    <Text style={s.wordDefinition}>{c.description}</Text>
+                    {hasEntry ? (
+                      <Pressable
+                        onPress={() => openInGenera(c.kind, c.id)}
+                        accessibilityRole="link"
+                        accessibilityLabel={`Open ${c.name} in the Genera guide`}
+                        style={({ pressed }) => [s.wordLink, pressed && { opacity: 0.7 }]}
+                      >
+                        <Text style={s.wordLinkText}>
+                          {`OPEN ${c.kind === "special" ? "SPECIAL CLOUDS" : c.name.toUpperCase()} IN GENERA`}
+                        </Text>
+                        <PixelIcon name="chevron-right" size={16} color={colors.sky} />
+                      </Pressable>
+                    ) : null}
+                  </View>
+                ) : null}
+                </View>
+                );
+              })}
             </View>
           ) : null}
 
@@ -520,6 +553,11 @@ const createStyles = (c: RetroPalette) =>
     },
     meta: { fontSize: 13, color: c.muted },
     reasoning: { fontSize: 15, lineHeight: 22, color: c.white },
+    wordCard: {
+      backgroundColor: c.panel,
+      borderWidth: 3,
+      borderColor: c.ink,
+    },
     wordRow: {
       minHeight: 56,
       paddingVertical: 8,
@@ -527,9 +565,28 @@ const createStyles = (c: RetroPalette) =>
       flexDirection: "row",
       alignItems: "center",
       gap: 12,
-      backgroundColor: c.panel,
-      borderWidth: 3,
-      borderColor: c.ink,
+    },
+    wordBody: {
+      paddingHorizontal: 12,
+      paddingBottom: 12,
+      paddingTop: 4,
+      gap: 10,
+      borderTopWidth: 2,
+      borderTopColor: c.ink,
+    },
+    wordDefinition: { fontSize: 14, lineHeight: 20, color: c.white },
+    wordLink: {
+      minHeight: 44,
+      alignSelf: "flex-start",
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 6,
+    },
+    wordLinkText: {
+      fontFamily: headingFont.fontFamily,
+      fontSize: 11,
+      letterSpacing: 1,
+      color: c.sky,
     },
     wordBar: { width: 6, alignSelf: "stretch" },
     word: { fontSize: 15, fontWeight: "700", color: c.white },
