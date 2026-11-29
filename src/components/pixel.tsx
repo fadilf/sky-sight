@@ -37,7 +37,10 @@ export function PixelProgressBar({
   highlightColor,
   accessibilityLabel,
   style,
+  cells,
 }: {
+  /** Explicit per-segment fill (overrides value/total/segments for drawing). */
+  cells?: boolean[];
   value: number;
   total: number;
   segments?: number;
@@ -59,7 +62,7 @@ export function PixelProgressBar({
       accessibilityValue={{ min: 0, max: total, now: value }}
       style={[{ flexDirection: "row", gap: 2, height }, style]}
     >
-      {Array.from({ length: segments }, (_, i) => (
+      {Array.from({ length: cells ? cells.length : segments }, (_, i) => (
         <View
           key={i}
           style={{
@@ -67,7 +70,7 @@ export function PixelProgressBar({
             backgroundColor:
               i === highlightIndex
                 ? highlightColor ?? colors.green
-                : i < filled
+                : (cells ? cells[i] : i < filled)
                   ? color ?? colors.yellow
                   : colors.panel,
           }}
