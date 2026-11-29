@@ -1,31 +1,49 @@
-import { useFocusEffect } from "@react-navigation/native";
+import {
+  CommonActions,
+  useFocusEffect,
+  useNavigation,
+} from "@react-navigation/native";
 import * as Location from "expo-location";
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  Platform,
   Pressable,
   StyleSheet,
   View,
+  type LayoutChangeEvent,
 } from "react-native";
-import { Text } from "../components/RetroText";
 import MapView, {
   PROVIDER_GOOGLE,
   UrlTile,
+  type MapPressEvent,
   type Region,
 } from "react-native-maps";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { formatObservation } from "../taxonomy";
-import { getSightings, type Sighting } from "../storage/collection";
-import { formatRelativeTime } from "../utils/time";
-import { getLatestRadar, type GeoPoint, type RadarOverlay } from "../weather";
-import { PredictionCard } from "../components/PredictionCard";
-import { RetroSvgIcon } from "../components/RetroSvgIcon";
-import { headingFont, pixelButton, pixelFont, RETRO } from "../theme/retro";
-import { useAppTheme, usePaletteStyleRefresh } from "../theme/ThemeProvider";
+import { ForecastPanel } from "../components/map/ForecastPanel";
+import { ForecastPin } from "../components/map/ForecastPin";
+import { LayerSwitch, type MapLayer } from "../components/map/LayerSwitch";
+import { RADAR_PANEL_HEIGHT, RadarPanel } from "../components/map/RadarPanel";
+import { SIGHTING_CARD_HEIGHT, SightingCard } from "../components/map/SightingCard";
 import {
-  CircularMarkerSnapshot,
+  clusterSightings,
+  type LocatedSighting,
+  type SightingCluster,
+} from "../components/map/clusters";
+import { PixelIcon } from "../components/PixelIcon";
+import { PREDICTION_PEEK_HEIGHT, PredictionCard } from "../components/PredictionCard";
+import { Text } from "../components/RetroText";
+import { RetroSvgIcon } from "../components/RetroSvgIcon";
+import {
+  MarkerSnapshot,
   SightingMarker,
+  markerImageKey,
 } from "../components/SightingMarker";
+import { getSightings, type Sighting } from "../storage/collection";
+import { formatObservation, observationToTaxa, taxonKey } from "../taxonomy";
+import { headingFont, withAlpha, type RetroPalette } from "../theme/retro";
+import { useAppTheme } from "../theme/ThemeProvider";
+import { getRadarFrames, type GeoPoint, type RadarTimeline } from "../weather";
 
 /**
  * react-native-maps renders through Google Maps on Android, whose native view
@@ -38,9 +56,6 @@ import {
  */
 const GOOGLE_MAPS_KEY = process.env.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY?.trim();
 
-/** A sighting that actually carries coordinates, so lat/lng are non-null. */
-type LocatedSighting = Sighting & { latitude: number; longitude: number };
-
 const hasCoords = (s: Sighting): s is LocatedSighting =>
   s.latitude != null && s.longitude != null;
 
@@ -51,6 +66,13 @@ const DEFAULT_REGION: Region = {
   latitudeDelta: 60,
   longitudeDelta: 60,
 };
+
+/** Radar frames go stale quickly; refetch the index after this long. */
+const RADAR_STALE_MS = 10 * 60_000;
+/** Radar loop speed. */
+const RADAR_FRAME_MS = 500;
+/** Ignore a map press this soon after a marker press (iOS fires both). */
+const MARKER_PRESS_GRACE_MS = 350;
 
 /** A region that frames every supplied point, with a little breathing room. */
 const regionForPoints = (
@@ -78,80 +100,119 @@ const regionForPoints = (
   };
 };
 
+/**
+ * Sighting ids that first put some taxon into the dex (earliest recorded
+ * sighting carrying it). Drives the "New to Dex" tag on the map card.
+ */
+const firstCatches = (all: Sighting[]): Set<string> => {
+  const seen = new Set<string>();
+  const out = new Set<string>();
+  for (const s of [...all].sort((a, b) => a.createdAt - b.createdAt)) {
+    for (const ref of observationToTaxa(s.observation)) {
+      const k = taxonKey(ref.kind, ref.id);
+      if (!seen.has(k)) {
+        seen.add(k);
+        out.add(s.id);
+      }
+    }
+  }
+  return out;
+};
+
+const clusterLabel = (c: SightingCluster) =>
+  c.sightings.length > 1
+    ? `${c.sightings.length} sightings here`
+    : formatObservation(c.sightings[0].observation);
+
 export function MapScreen() {
-  usePaletteStyleRefresh(() => { styles = createStyles(); });
-  const { colors } = useAppTheme();
+  const { colors, colorScheme } = useAppTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
   const insets = useSafeAreaInsets();
+  const navigation = useNavigation();
+
+  const [layer, setLayer] = useState<MapLayer>("sightings");
   const [sightings, setSightings] = useState<LocatedSighting[]>([]);
+  const [firstCatchIds, setFirstCatchIds] = useState<Set<string>>(() => new Set());
+  // Initial camera (null until the first load decides the framing).
+  const [initialRegion, setInitialRegion] = useState<Region | null>(null);
+  // Latest visible region, for clustering and the "map centre" pin default.
   const [mapRegion, setMapRegion] = useState<Region | null>(null);
-  const [userLocated, setUserLocated] = useState(false);
-  // User's coordinates, kept for the "what you might see" forecast card.
   const [userPoint, setUserPoint] = useState<GeoPoint | null>(null);
   // Map bearing in degrees clockwise from north; drives the align button.
   const [heading, setHeading] = useState(0);
-  // Radar overlay: toggled by the user, fetched lazily on first enable.
-  const [radarOn, setRadarOn] = useState(false);
-  const [radar, setRadar] = useState<RadarOverlay | null>(null);
+  const [containerHeight, setContainerHeight] = useState(0);
+
+  // SIGHTINGS: the tapped marker's members (ids, captured at tap time so a
+  // re-cluster on zoom doesn't change what the card steps through).
+  const [selection, setSelection] = useState<{ ids: string[]; index: number } | null>(null);
+  const lastMarkerPress = useRef(0);
+
+  // FORECAST: the placeable pin.
+  const [pin, setPin] = useState<GeoPoint | null>(null);
+
+  // RADAR: frame timeline + scrubber.
+  const [radar, setRadar] = useState<RadarTimeline | null>(null);
   const [radarLoading, setRadarLoading] = useState(false);
+  const [frameIndex, setFrameIndex] = useState(0);
+  const [playing, setPlaying] = useState(false);
+
+  // Marker images, keyed by markerImageKey(photo, count).
   const [markerImages, setMarkerImages] = useState<Record<string, string>>({});
-  const [failedMarkerUris, setFailedMarkerUris] = useState<Set<string>>(
-    () => new Set()
-  );
+  const [failedMarkerKeys, setFailedMarkerKeys] = useState<Set<string>>(() => new Set());
+
   const mapRef = useRef<MapView>(null);
   // The framing is computed once, from the first load, so revisiting the tab
   // doesn't yank the camera back from wherever the user has panned.
   const framedRef = useRef(false);
 
+  // Snapshots bake in palette colours; re-render them when the scheme changes.
+  useEffect(() => {
+    setMarkerImages({});
+    setFailedMarkerKeys(new Set());
+  }, [colorScheme]);
+
   // A GPS fix can take seconds, so it must NOT gate the first paint. We resolve
-  // it in the background: it powers the blue dot + forecast card, and recenters
-  // the map only when there were no sightings to frame on.
-  const resolveLocation = useCallback(async (hadSightings: boolean) => {
+  // it in the background: it powers the blue dot + forecast peek, and recenters
+  // the map only when asked (no sightings to frame on, or the locate button).
+  const resolveLocation = useCallback(async (recenter: boolean) => {
     try {
       const { status } = await Location.getForegroundPermissionsAsync();
       const granted =
         status === "granted"
           ? true
-          : (await Location.requestForegroundPermissionsAsync()).status ===
-            "granted";
-      if (!granted) return;
+          : (await Location.requestForegroundPermissionsAsync()).status === "granted";
+      if (!granted) return null;
       const pos = await Location.getCurrentPositionAsync({
         accuracy: Location.Accuracy.Balanced,
       });
-      const point = {
-        latitude: pos.coords.latitude,
-        longitude: pos.coords.longitude,
-      };
-      setUserLocated(true);
+      const point = { latitude: pos.coords.latitude, longitude: pos.coords.longitude };
       setUserPoint(point);
-      // Empty map framed on the world default → ease over to the user instead.
-      if (!hadSightings) {
-        const userRegion = {
-          ...point,
-          latitudeDelta: 0.5,
-          longitudeDelta: 0.5,
-        };
-        setMapRegion(userRegion);
-        mapRef.current?.animateToRegion(userRegion);
+      if (recenter) {
+        mapRef.current?.animateToRegion({ ...point, latitudeDelta: 0.5, longitudeDelta: 0.5 });
       }
+      return point;
     } catch {
       // No location — the map still works framed on sightings alone.
+      return null;
     }
   }, []);
 
   const load = useCallback(async () => {
-    const located = (await getSightings()).filter(hasCoords);
+    const all = await getSightings();
+    const located = all.filter(hasCoords);
     setSightings(located);
+    setFirstCatchIds(firstCatches(all));
 
     // Frame and paint immediately from the (fast, local) sightings — don't wait
     // on the location fix.
     if (!framedRef.current) {
       framedRef.current = true;
-      setMapRegion(
-        regionForPoints(
-          located.map((s) => ({ latitude: s.latitude, longitude: s.longitude }))
-        )
+      const region = regionForPoints(
+        located.map((s) => ({ latitude: s.latitude, longitude: s.longitude }))
       );
-      void resolveLocation(located.length > 0);
+      setInitialRegion(region);
+      setMapRegion(region);
+      void resolveLocation(located.length === 0);
     }
   }, [resolveLocation]);
 
@@ -181,58 +242,151 @@ export function MapScreen() {
     [syncHeading]
   );
 
-  // Toggle the radar layer. Frames go stale after ~10 min, so refetch the latest
-  // every time it's switched on rather than caching across the session.
-  const toggleRadar = useCallback(async () => {
-    if (radarOn) {
-      setRadarOn(false);
-      return;
-    }
-    setRadarLoading(true);
-    const overlay = await getLatestRadar();
-    setRadarLoading(false);
-    if (!overlay) return; // Fetch failed — leave the toggle off, no overlay.
-    setRadar(overlay);
-    setRadarOn(true);
-  }, [radarOn]);
-
-  const photoUris = useMemo(
+  // ---------------------------------------------------------------- sightings
+  const clusters = useMemo(() => clusterSightings(sightings, mapRegion), [sightings, mapRegion]);
+  const byId = useMemo(() => new Map(sightings.map((s) => [s.id, s])), [sightings]);
+  const selectedSightings = useMemo(
     () =>
-      Array.from(
-        new Set(
-          sightings
-            .map((s) => s.photoUri)
-            .filter(
-              (uri): uri is string =>
-                uri != null &&
-                !markerImages[uri] &&
-                !failedMarkerUris.has(uri)
-            )
-        )
-      ),
-    [failedMarkerUris, markerImages, sightings]
+      (selection?.ids ?? [])
+        .map((id) => byId.get(id))
+        .filter((s): s is LocatedSighting => s != null),
+    [byId, selection]
   );
-  const nextMarkerPhotoUri = photoUris[0];
+  const selectedId = selectedSightings.length
+    ? selectedSightings[Math.min(selection?.index ?? 0, selectedSightings.length - 1)].id
+    : null;
 
-  const rememberMarkerImage = useCallback(
-    (photoUri: string, markerImageUri: string) => {
-      setMarkerImages((current) => {
-        if (current[photoUri] === markerImageUri) return current;
-        return { ...current, [photoUri]: markerImageUri };
-      });
-    },
-    []
-  );
+  // Drop a selection whose sightings have all disappeared (e.g. deleted).
+  useEffect(() => {
+    if (selection && selectedSightings.length === 0) setSelection(null);
+  }, [selection, selectedSightings.length]);
 
-  const rememberMarkerFailure = useCallback((photoUri: string) => {
-    setFailedMarkerUris((current) => {
-      if (current.has(photoUri)) return current;
+  const pendingSnapshot = useMemo(() => {
+    for (const c of clusters) {
+      if (!c.coverPhotoUri) continue;
+      const key = markerImageKey(c.coverPhotoUri, c.sightings.length);
+      if (!markerImages[key] && !failedMarkerKeys.has(key)) {
+        return { key, photoUri: c.coverPhotoUri, count: c.sightings.length };
+      }
+    }
+    return null;
+  }, [clusters, failedMarkerKeys, markerImages]);
+
+  const rememberMarkerImage = useCallback((key: string, uri: string) => {
+    setMarkerImages((current) => (current[key] === uri ? current : { ...current, [key]: uri }));
+  }, []);
+
+  const rememberMarkerFailure = useCallback((key: string) => {
+    setFailedMarkerKeys((current) => {
+      if (current.has(key)) return current;
       const next = new Set(current);
-      next.add(photoUri);
+      next.add(key);
       return next;
     });
   }, []);
 
+  const selectCluster = useCallback((c: SightingCluster) => {
+    lastMarkerPress.current = Date.now();
+    setSelection({ ids: c.sightings.map((s) => s.id), index: 0 });
+  }, []);
+
+  const openObservation = useCallback(
+    (sightingId: string) => {
+      navigation.dispatch(
+        CommonActions.navigate({
+          name: "DexTab",
+          params: { screen: "SightingDetail", params: { sightingId }, initial: false },
+        })
+      );
+    },
+    [navigation]
+  );
+
+  // ----------------------------------------------------------------- forecast
+  const enterForecast = useCallback(() => {
+    setSelection(null);
+    setLayer("forecast");
+    if (pin) return;
+    const fallback =
+      userPoint ??
+      (mapRegion ? { latitude: mapRegion.latitude, longitude: mapRegion.longitude } : null);
+    if (!fallback) return;
+    setPin(fallback);
+    mapRef.current?.animateCamera({ center: fallback });
+  }, [mapRegion, pin, userPoint]);
+
+  // ------------------------------------------------------------------- radar
+  const loadRadar = useCallback(async () => {
+    setRadarLoading(true);
+    const timeline = await getRadarFrames();
+    setRadarLoading(false);
+    if (!timeline) return;
+    setRadar(timeline);
+    setFrameIndex(timeline.frames.length - 1);
+  }, []);
+
+  useEffect(() => {
+    if (layer !== "radar") {
+      setPlaying(false);
+      return;
+    }
+    const stale = !radar || Date.now() - radar.fetchedAt.getTime() > RADAR_STALE_MS;
+    if (stale && !radarLoading) void loadRadar();
+    // Only react to entering the layer; loadRadar handles its own state.
+  }, [layer]);
+
+  const frameCount = radar?.frames.length ?? 0;
+  useEffect(() => {
+    if (!playing || frameCount < 2) return;
+    const t = setInterval(() => setFrameIndex((i) => (i + 1) % frameCount), RADAR_FRAME_MS);
+    return () => clearInterval(t);
+  }, [playing, frameCount]);
+
+  const radarFrame = radar?.frames[Math.min(frameIndex, frameCount - 1)];
+
+  // ------------------------------------------------------------- layer switch
+  const changeLayer = useCallback(
+    (next: MapLayer) => {
+      if (next === "forecast") {
+        enterForecast();
+        return;
+      }
+      setSelection(null);
+      setLayer(next);
+    },
+    [enterForecast]
+  );
+
+  const handleMapPress = useCallback(
+    (e: MapPressEvent) => {
+      if (layer === "forecast") {
+        setPin(e.nativeEvent.coordinate);
+        return;
+      }
+      if (layer === "sightings") {
+        if (e.nativeEvent.action === "marker-press") return;
+        if (Date.now() - lastMarkerPress.current < MARKER_PRESS_GRACE_MS) return;
+        setSelection(null);
+      }
+    },
+    [layer]
+  );
+
+  const locate = useCallback(async () => {
+    const point = userPoint ?? (await resolveLocation(false));
+    if (!point) return;
+    const delta = mapRegion
+      ? { latitudeDelta: mapRegion.latitudeDelta, longitudeDelta: mapRegion.longitudeDelta }
+      : { latitudeDelta: 0.5, longitudeDelta: 0.5 };
+    mapRef.current?.animateToRegion({ ...point, ...delta });
+    if (layer === "forecast") setPin(point);
+  }, [layer, mapRegion, resolveLocation, userPoint]);
+
+  const onLayout = useCallback((e: LayoutChangeEvent) => {
+    setContainerHeight(e.nativeEvent.layout.height);
+  }, []);
+
+  // ------------------------------------------------------------------ render
   // Without a Maps key, mounting <MapView> would crash the app natively, so show
   // a placeholder instead. The dex still records each sighting's coordinates;
   // only the on-map view is unavailable until a key is configured.
@@ -249,7 +403,7 @@ export function MapScreen() {
     );
   }
 
-  if (!mapRegion) {
+  if (!initialRegion) {
     return (
       <View style={[styles.container, styles.center]}>
         <ActivityIndicator color={colors.sky} />
@@ -257,185 +411,243 @@ export function MapScreen() {
     );
   }
 
+  const forecastHeight = Math.round((containerHeight || 700) * 0.6);
+  const panelHeight =
+    layer === "forecast"
+      ? forecastHeight
+      : layer === "radar"
+        ? RADAR_PANEL_HEIGHT
+        : selectedSightings.length
+          ? SIGHTING_CARD_HEIGHT
+          : PREDICTION_PEEK_HEIGHT;
+  const topBarHeight = insets.top + 12 + 50;
+
   return (
-    <View style={styles.container}>
+    <View style={styles.container} onLayout={onLayout}>
       <MapView
         ref={mapRef}
         style={styles.map}
         provider={PROVIDER_GOOGLE}
-        region={mapRegion}
-        showsUserLocation={userLocated}
-        showsMyLocationButton={userLocated}
+        initialRegion={initialRegion}
+        mapPadding={{ top: topBarHeight, right: 0, bottom: panelHeight, left: 0 }}
+        showsUserLocation={userPoint != null}
+        showsMyLocationButton={false}
         showsCompass={false}
         toolbarEnabled={false}
+        moveOnMarkerPress={false}
         onRegionChangeComplete={handleRegionChangeComplete}
+        onPress={handleMapPress}
       >
-        {radarOn && radar && (
+        {layer === "radar" && radar && radarFrame ? (
           <UrlTile
-            urlTemplate={radar.urlTemplate}
-            maximumZ={radar.maxZoom}
+            // Remount per frame so the overlay swaps cleanly.
+            key={radarFrame.urlTemplate}
+            urlTemplate={radarFrame.urlTemplate}
             tileSize={radar.tileSize}
-            opacity={0.6}
+            // RainViewer serves z ≤ 7. Android can upscale beyond that via
+            // maximumNativeZ; elsewhere cap the overlay at the native max.
+            {...(Platform.OS === "android"
+              ? { maximumZ: 19, maximumNativeZ: radar.maxZoom }
+              : { maximumZ: radar.maxZoom })}
+            opacity={0.75}
             zIndex={1}
           />
-        )}
-        {sightings.map((s) => (
-          <SightingMarker
-            key={`${s.id}:${s.photoUri ? markerImages[s.photoUri] ?? "pending" : "dot"}`}
-            coordinate={{ latitude: s.latitude, longitude: s.longitude }}
-            photoUri={s.photoUri}
-            markerImageUri={s.photoUri ? markerImages[s.photoUri] : undefined}
-            title={formatObservation(s.observation)}
-            description={formatRelativeTime(s.observedAt ?? s.createdAt)}
-          />
-        ))}
+        ) : null}
+
+        {layer !== "forecast" &&
+          clusters.map((c) => {
+            const count = c.sightings.length;
+            const key = c.coverPhotoUri ? markerImageKey(c.coverPhotoUri, count) : null;
+            const image = key ? markerImages[key] : undefined;
+            const isSelected = selectedId != null && c.sightings.some((s) => s.id === selectedId);
+            const dimmed = selectedId != null && !isSelected;
+            return (
+              <SightingMarker
+                key={`${c.key}:${layer}:${image ?? "pending"}`}
+                coordinate={{ latitude: c.latitude, longitude: c.longitude }}
+                photoUri={c.coverPhotoUri}
+                markerImageUri={image}
+                count={count}
+                variant={layer === "radar" ? "dot" : "photo"}
+                accessibilityLabel={clusterLabel(c)}
+                opacity={dimmed ? 0.7 : 1}
+                zIndex={isSelected ? 5 : 2}
+                onPress={layer === "sightings" ? () => selectCluster(c) : undefined}
+              />
+            );
+          })}
+
+        {layer === "forecast" && pin ? <ForecastPin point={pin} onMove={setPin} /> : null}
       </MapView>
-      {nextMarkerPhotoUri ? (
-        <CircularMarkerSnapshot
-          key={nextMarkerPhotoUri}
-          photoUri={nextMarkerPhotoUri}
+
+      {pendingSnapshot ? (
+        <MarkerSnapshot
+          key={pendingSnapshot.key}
+          photoUri={pendingSnapshot.photoUri}
+          count={pendingSnapshot.count}
+          imageKey={pendingSnapshot.key}
           onReady={rememberMarkerImage}
           onError={rememberMarkerFailure}
         />
       ) : null}
-      {Math.abs(heading) > 1 && (
+
+      {/* Layer switch (top-left) + pin count. */}
+      <View style={[styles.topBar, { top: insets.top + 12 }]} pointerEvents="box-none">
+        <LayerSwitch value={layer} onChange={changeLayer} />
+        <View style={{ flex: 1 }} pointerEvents="none" />
+        {layer === "sightings" && sightings.length > 0 ? (
+          <View style={styles.pinCount} pointerEvents="none">
+            <Text style={styles.pinCountText}>
+              {sightings.length} <Text style={styles.pinCountLabel}>PINS</Text>
+            </Text>
+          </View>
+        ) : null}
+      </View>
+
+      {/* Map controls, bottom-right above whichever panel is showing. */}
+      <View style={[styles.controls, { bottom: panelHeight + 12 }]} pointerEvents="box-none">
+        {Math.abs(heading) > 1 ? (
+          <Pressable
+            onPress={alignNorth}
+            accessibilityRole="button"
+            accessibilityLabel="Align map to north"
+            style={styles.iconButton}
+          >
+            <RetroSvgIcon
+              name="compass"
+              size={22}
+              color={colors.paper}
+              style={{ transform: [{ rotate: `${-heading}deg` }] }}
+            />
+          </Pressable>
+        ) : null}
         <Pressable
-          onPress={alignNorth}
-          accessibilityLabel="Align map to north"
-          style={[styles.compass, { bottom: insets.bottom + 66 }]}
+          onPress={locate}
+          accessibilityRole="button"
+          accessibilityLabel={
+            layer === "forecast" ? "Move the forecast pin to my location" : "Center on my location"
+          }
+          style={styles.iconButton}
         >
-          <RetroSvgIcon
-            name="compass"
-            size={24}
-            color={colors.paper}
-            style={{ transform: [{ rotate: `${-heading}deg` }] }}
-          />
+          <PixelIcon name="gps" size={22} color={colors.paper} />
         </Pressable>
-      )}
+      </View>
 
-      {/* Radar layer toggle, top-right below the status bar. */}
-      <Pressable
-        onPress={toggleRadar}
-        accessibilityLabel="Toggle weather radar"
-        accessibilityState={{ selected: radarOn }}
-        style={[
-          styles.radarToggle,
-          { top: insets.top + 12 },
-          radarOn && styles.radarToggleOn,
-        ]}
-      >
-        {radarLoading ? (
-          <ActivityIndicator size="small" color={colors.paper} />
-        ) : (
-          <RetroSvgIcon
-            name="radar"
-            size={24}
-            color={radarOn ? colors.ink : colors.paper}
+      {layer === "sightings" ? (
+        selectedSightings.length && selection ? (
+          <SightingCard
+            sightings={selectedSightings}
+            index={Math.min(selection.index, selectedSightings.length - 1)}
+            onIndexChange={(index) => setSelection((s) => (s ? { ...s, index } : s))}
+            onClose={() => setSelection(null)}
+            onOpen={openObservation}
+            firstCatchIds={firstCatchIds}
           />
-        )}
-      </Pressable>
-      {radarOn && radar && (
-        <View style={[styles.radarCaption, { top: insets.top + 12 }]}>
-          <Text style={styles.radarCaptionText}>
-            {radar.attribution} · {formatRelativeTime(radar.frameTime.getTime())}
-          </Text>
-        </View>
-      )}
+        ) : (
+          <PredictionCard point={userPoint} onPress={enterForecast} />
+        )
+      ) : null}
 
-      <PredictionCard point={userPoint} bottomInset={insets.bottom} />
+      {layer === "forecast" ? <ForecastPanel point={pin} height={forecastHeight} /> : null}
+
+      {layer === "radar" ? (
+        <RadarPanel
+          timeline={radar}
+          loading={radarLoading}
+          index={Math.min(frameIndex, Math.max(frameCount - 1, 0))}
+          onIndexChange={(i) => {
+            setPlaying(false);
+            setFrameIndex(i);
+          }}
+          playing={playing}
+          onTogglePlay={() => setPlaying((p) => !p)}
+          onRetry={loadRadar}
+        />
+      ) : null}
 
       {/* Keep the status bar legible over the map tiles. */}
-      <View style={[styles.statusBarScrim, { height: insets.top }]} />
+      <View style={[styles.statusBarScrim, { height: insets.top }]} pointerEvents="none" />
     </View>
   );
 }
 
-const createStyles = () => StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: RETRO.background,
-  },
-  center: {
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  placeholder: {
-    paddingHorizontal: 32,
-    gap: 12,
-  },
-  placeholderTitle: {
-    ...headingFont,
-    color: RETRO.paper,
-    fontSize: 16,
-    fontWeight: "900",
-    textTransform: "uppercase",
-  },
-  placeholderBody: {
-    ...pixelFont,
-    color: RETRO.muted,
-    fontSize: 14,
-    textAlign: "center",
-    lineHeight: 20,
-  },
-  map: {
-    flex: 1,
-  },
-  compass: {
-    ...pixelButton,
-    position: "absolute",
-    right: 16,
-    width: 48,
-    height: 48,
-    borderRadius: 2,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: withAlpha(RETRO.background, 0.92),
-  },
-  radarToggle: {
-    ...pixelButton,
-    position: "absolute",
-    right: 16,
-    width: 48,
-    height: 48,
-    borderRadius: 2,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: withAlpha(RETRO.background, 0.92),
-  },
-  radarToggleOn: {
-    backgroundColor: RETRO.yellow,
-    borderColor: RETRO.ink,
-  },
-  radarCaption: {
-    ...pixelButton,
-    position: "absolute",
-    right: 72,
-    height: 48,
-    justifyContent: "center",
-    paddingHorizontal: 12,
-    borderRadius: 2,
-    backgroundColor: withAlpha(RETRO.background, 0.92),
-  },
-  radarCaptionText: {
-    ...pixelFont,
-    color: RETRO.paper,
-    fontSize: 10,
-  },
-  statusBarScrim: {
-    position: "absolute",
-    top: 0,
-    left: 0,
-    right: 0,
-    backgroundColor: withAlpha(RETRO.ink, 0.4),
-  },
-});
-
-let styles = createStyles();
-
-function withAlpha(hex: string, alpha: number) {
-  const value = hex.replace("#", "");
-  const channels = value.length === 3
-    ? value.split("").map((part) => parseInt(part + part, 16))
-    : [value.slice(0, 2), value.slice(2, 4), value.slice(4, 6)].map((part) => parseInt(part, 16));
-  return `rgba(${channels.join(", ")}, ${alpha})`;
-}
+const createStyles = (c: RetroPalette) =>
+  StyleSheet.create({
+    container: {
+      flex: 1,
+      backgroundColor: c.background,
+    },
+    center: {
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    placeholder: {
+      paddingHorizontal: 32,
+      gap: 12,
+    },
+    placeholderTitle: {
+      ...headingFont,
+      color: c.paper,
+      fontSize: 16,
+      textTransform: "uppercase",
+    },
+    placeholderBody: {
+      color: c.muted,
+      fontSize: 14,
+      textAlign: "center",
+      lineHeight: 20,
+    },
+    map: {
+      flex: 1,
+    },
+    topBar: {
+      position: "absolute",
+      left: 16,
+      right: 16,
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 8,
+    },
+    pinCount: {
+      paddingVertical: 6,
+      paddingHorizontal: 8,
+      backgroundColor: c.ink,
+    },
+    pinCountText: {
+      ...headingFont,
+      fontSize: 11,
+      color: c.muted,
+    },
+    pinCountLabel: {
+      ...headingFont,
+      fontSize: 11,
+      color: c.paper,
+    },
+    controls: {
+      position: "absolute",
+      right: 16,
+      gap: 10,
+      alignItems: "flex-end",
+    },
+    iconButton: {
+      width: 44,
+      height: 44,
+      alignItems: "center",
+      justifyContent: "center",
+      backgroundColor: c.panel,
+      borderWidth: 3,
+      borderColor: c.ink,
+      shadowColor: c.ink,
+      shadowOffset: { width: 3, height: 3 },
+      shadowOpacity: 1,
+      shadowRadius: 0,
+      elevation: 4,
+    },
+    statusBarScrim: {
+      position: "absolute",
+      top: 0,
+      left: 0,
+      right: 0,
+      backgroundColor: withAlpha(c.ink, 0.4),
+    },
+  });
