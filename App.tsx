@@ -21,6 +21,7 @@ import type { DexStackParamList, RootTabParamList } from "./src/navigation/types
 import { PixelIcon, type PixelIconName } from "./src/components/PixelIcon";
 import { RetroSvgIcon } from "./src/components/RetroSvgIcon";
 import { SkySightLogo } from "./src/components/SkySightLogo";
+import { CloudDexOverviewScreen } from "./src/screens/CloudDexOverviewScreen";
 import { CaptureScreen } from "./src/screens/CaptureScreen";
 import { DexGalleryScreen } from "./src/screens/DexGalleryScreen";
 import { GenusGuideScreen } from "./src/screens/GenusGuideScreen";
@@ -61,6 +62,11 @@ function DexStackNavigator() {
       <DexStack.Screen
         name="DexGallery"
         component={DexGalleryScreen}
+        options={{ headerShown: false }}
+      />
+      <DexStack.Screen
+        name="CloudDexOverview"
+        component={CloudDexOverviewScreen}
         options={{ headerShown: false }}
       />
       <DexStack.Screen

@@ -17,11 +17,12 @@ import { PixelIcon } from "../components/PixelIcon";
 import {
   PixelButton,
   PixelPanel,
-  PixelProgressBar,
   ScreenHeader,
 } from "../components/pixel";
 import { DexHeaderButton } from "../components/dex/DexHeaderButton";
 import { DexLogTile } from "../components/dex/DexLogTile";
+import { CloudDexBar } from "../components/CloudDexBar";
+import { computeProgress } from "../progress/progress";
 import {
   ExpandingOverlay,
   useReduceMotion,
@@ -39,9 +40,9 @@ import {
   type LogSection,
 } from "../components/dex/dexLog";
 import type { DexStackParamList } from "../navigation/types";
-import { allTaxa } from "../taxonomy";
 import {
   getSightings,
+  getCollectedKeys,
   getStats,
   type CollectionStats,
   type Sighting,
@@ -71,6 +72,8 @@ export function DexGalleryScreen({ navigation }: Props) {
   const { width } = useWindowDimensions();
   const [sightings, setSightings] = useState<Sighting[]>([]);
   const [stats, setStats] = useState<CollectionStats | null>(null);
+  const [collected, setCollected] = useState<Set<string>>(new Set());
+  const progress = useMemo(() => computeProgress(collected), [collected]);
   const [loaded, setLoaded] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [importing, setImporting] = useState(false);
@@ -91,9 +94,14 @@ export function DexGalleryScreen({ navigation }: Props) {
     setOpenMenu((open) => (open === menu ? "none" : menu));
 
   const reload = useCallback(async () => {
-    const [rows, nextStats] = await Promise.all([getSightings(), getStats()]);
+    const [rows, nextStats, keys] = await Promise.all([
+      getSightings(),
+      getStats(),
+      getCollectedKeys(),
+    ]);
     setSightings(rows);
     setStats(nextStats);
+    setCollected(keys);
   }, []);
 
   const onExport = useCallback(async () => {
@@ -185,10 +193,15 @@ export function DexGalleryScreen({ navigation }: Props) {
       let active = true;
       (async () => {
         try {
-          const [rows, nextStats] = await Promise.all([getSightings(), getStats()]);
+          const [rows, nextStats, keys] = await Promise.all([
+            getSightings(),
+            getStats(),
+            getCollectedKeys(),
+          ]);
           if (active) {
             setSightings(rows);
             setStats(nextStats);
+            setCollected(keys);
           }
         } catch (e) {
           if (__DEV__) console.warn("[gallery] Failed to load sightings:", e);
@@ -262,7 +275,6 @@ export function DexGalleryScreen({ navigation }: Props) {
   const subtitle = filtering
     ? `${visible.length} of ${pluralSightings(total)}`
     : pluralSightings(total);
-  const uniqueTaxa = stats?.uniqueTaxa ?? 0;
 
   const clearFilters = () => {
     setBand("all");
@@ -344,21 +356,10 @@ export function DexGalleryScreen({ navigation }: Props) {
             </>
           }
         >
-          <View style={styles.progressRow}>
-            <PixelProgressBar
-              value={uniqueTaxa}
-              total={allTaxa.length}
-              segments={28}
-              accessibilityLabel={`${uniqueTaxa} of ${allTaxa.length} taxa collected`}
-              style={styles.progressBar}
-            />
-            <Text style={[styles.progressCount, { color: colors.yellow }]}>
-              {uniqueTaxa}
-              <Text style={[styles.progressCount, { color: colors.muted }]}>
-                /{allTaxa.length}
-              </Text>
-            </Text>
-          </View>
+          <CloudDexBar
+            progress={progress}
+            onPress={() => navigation.navigate("CloudDexOverview")}
+          />
           {searchOpen ? (
             <View
               style={[
@@ -599,19 +600,6 @@ export function DexGalleryScreen({ navigation }: Props) {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-  },
-  progressRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-    paddingRight: 4,
-  },
-  progressBar: {
-    flex: 1,
-  },
-  progressCount: {
-    fontFamily: headingFont.fontFamily,
-    fontSize: 12,
   },
   searchRow: {
     marginTop: 10,

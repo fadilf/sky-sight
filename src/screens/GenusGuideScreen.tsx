@@ -5,7 +5,7 @@ import {
   type NavigationProp,
   type RouteProp,
 } from "@react-navigation/native";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AccessibilityInfo, Keyboard, ScrollView, TextInput, View } from "react-native";
 import { AltitudeChart, SpecialSection } from "../components/genera/AltitudeChart";
 import { EntryPage } from "../components/genera/EntryPage";
@@ -23,16 +23,17 @@ import {
 } from "../components/genera/model";
 import {
   IconButton,
-  PixelProgressBar,
   ScreenHeader,
   useHeaderColor,
 } from "../components/pixel";
 import { Text } from "../components/RetroText";
 import { getCollectedKeys, getSightings } from "../storage/collection";
 import { taxonomy } from "../taxonomy";
-import { headingFont, pixelFont } from "../theme/retro";
+import { pixelFont } from "../theme/retro";
 import { useAppTheme } from "../theme/ThemeProvider";
 import type { RootTabParamList } from "../navigation/types";
+import { CloudDexBar } from "../components/CloudDexBar";
+import { computeProgress } from "../progress/progress";
 
 interface OpenEntry {
   key: EntryKey;
@@ -50,6 +51,8 @@ export function GenusGuideScreen() {
   const [reduceMotion, setReduceMotion] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [query, setQuery] = useState("");
+  const [collectedKeys, setCollectedKeys] = useState<Set<string>>(new Set());
+  const progress = useMemo(() => computeProgress(collectedKeys), [collectedKeys]);
 
   const containerRef = useRef<View>(null);
   const tiles = useRef(new Map<EntryKey, View>());
@@ -75,7 +78,10 @@ export function GenusGuideScreen() {
             getCollectedKeys(),
             getSightings(),
           ]);
-          if (active) setData(buildGeneraData(keys, sightings));
+          if (active) {
+            setData(buildGeneraData(keys, sightings));
+            setCollectedKeys(keys);
+          }
         } catch (e) {
           if (__DEV__) console.warn("[genera] Failed to load collection:", e);
         }
@@ -181,8 +187,6 @@ export function GenusGuideScreen() {
     setSearchOpen(!searchOpen);
   };
 
-  const total = taxonomy.genera.length;
-  const got = taxonomy.genera.filter((g) => isGenusCollected(data, g.id)).length;
   const hidden = !!entry && !closing;
 
   return (
@@ -246,35 +250,16 @@ export function GenusGuideScreen() {
                 ) : null}
               </View>
             ) : null}
-            <View
-              style={{
-                flexDirection: "row",
-                alignItems: "center",
-                gap: 10,
-                paddingRight: 4,
-              }}
-            >
-              <PixelProgressBar
-                value={got}
-                total={total}
-                segments={total}
-                cells={taxonomy.genera.map((g) => isGenusCollected(data, g.id))}
-                accessibilityLabel={`${got} of ${total} genera collected`}
-                style={{ flex: 1, gap: 3 }}
-              />
-              <Text
-                style={{
-                  fontFamily: headingFont.fontFamily,
-                  fontSize: 12,
-                  color: colors.yellow,
-                }}
-              >
-                {got}
-                <Text style={{ fontFamily: headingFont.fontFamily, color: colors.muted }}>
-                  /{total}
-                </Text>
-              </Text>
-            </View>
+            <CloudDexBar
+              progress={progress}
+              focusKind="genus"
+              onPress={() =>
+                navigation.navigate("DexTab", {
+                  screen: "CloudDexOverview",
+                  initial: false,
+                })
+              }
+            />
           </View>
         </ScreenHeader>
 

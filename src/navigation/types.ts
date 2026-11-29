@@ -4,6 +4,8 @@ import type { NavigatorScreenParams } from "@react-navigation/native";
 export type DexStackParamList = {
   DexGallery: undefined;
   SightingDetail: { sightingId: string };
+  /** The CloudDex progress overview (split bar → tap). */
+  CloudDexOverview: undefined;
 };
 
 /** Bottom-bar destinations. */
