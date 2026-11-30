@@ -17,7 +17,11 @@ import { useEffect, useMemo } from "react";
 import { View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
-import type { DexStackParamList, RootTabParamList } from "./src/navigation/types";
+import type {
+  DexStackParamList,
+  IndexStackParamList,
+  RootTabParamList,
+} from "./src/navigation/types";
 import { PixelIcon, type PixelIconName } from "./src/components/PixelIcon";
 import { RetroSvgIcon } from "./src/components/RetroSvgIcon";
 import { SkySightLogo } from "./src/components/SkySightLogo";
@@ -33,6 +37,7 @@ import { ThemeProvider, useAppTheme } from "./src/theme/ThemeProvider";
 
 const Tab = createBottomTabNavigator<RootTabParamList>();
 const DexStack = createNativeStackNavigator<DexStackParamList>();
+const IndexStack = createNativeStackNavigator<IndexStackParamList>();
 
 const TAB_ICONS: Record<
   keyof RootTabParamList,
@@ -65,17 +70,21 @@ function DexStackNavigator() {
         options={{ headerShown: false }}
       />
       <DexStack.Screen
-        name="CloudDexOverview"
-        component={CloudDexOverviewScreen}
-        options={{ headerShown: false }}
-      />
-      <DexStack.Screen
         name="SightingDetail"
         component={SightingDetailScreen}
         // The screen draws its own ScreenHeader (back + ⋯ menu).
         options={{ title: "Observation", headerShown: false }}
       />
     </DexStack.Navigator>
+  );
+}
+
+function IndexStackNavigator() {
+  return (
+    <IndexStack.Navigator screenOptions={{ headerShown: false }}>
+      <IndexStack.Screen name="IndexHome" component={GenusGuideScreen} />
+      <IndexStack.Screen name="CloudDexOverview" component={CloudDexOverviewScreen} />
+    </IndexStack.Navigator>
   );
 }
 
@@ -163,12 +172,12 @@ function AppNavigation() {
           <Tab.Screen
             name="DexTab"
             component={DexStackNavigator}
-            options={{ title: "Dex" }}
+            options={{ title: "Log" }}
           />
           <Tab.Screen
             name="GenusTab"
-            component={GenusGuideScreen}
-            options={{ title: "Genera" }}
+            component={IndexStackNavigator}
+            options={{ title: "Index" }}
           />
           <Tab.Screen
             name="MapTab"

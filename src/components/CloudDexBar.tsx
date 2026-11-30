@@ -1,7 +1,7 @@
 /**
  * The split CloudDex bar: one cell per taxon (56), grouped by kind with a gap
  * between groups and each group in its own colour. `focusKind` dims the other
- * groups (the Genera tab focuses genera). Tapping opens the overview.
+ * groups. Tapping opens the overview.
  */
 import { Pressable, View } from "react-native";
 import { kindColor, type DexProgress } from "../progress/progress";

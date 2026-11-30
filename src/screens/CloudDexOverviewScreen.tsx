@@ -1,7 +1,7 @@
 /**
  * CloudDex overview: the one 56-taxon progress number broken down by kind and
  * rarity, forecast-based "up next" hints, nearest goals and milestones from
- * data/achievements.json. Opened by tapping the split bar on Dex or Genera.
+ * data/achievements.json. Opened by tapping the split bar on the Index tab.
  */
 import { useFocusEffect } from "@react-navigation/native";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
@@ -12,7 +12,7 @@ import { SplitBar } from "../components/CloudDexBar";
 import { PixelIcon } from "../components/PixelIcon";
 import { PixelPanel, ScreenHeader, SectionHeading, Tag } from "../components/pixel";
 import { Text } from "../components/RetroText";
-import type { DexStackParamList } from "../navigation/types";
+import type { IndexStackParamList } from "../navigation/types";
 import {
   closestGoals,
   evaluateMilestones,
@@ -39,7 +39,7 @@ import {
   type GeoPoint,
 } from "../weather";
 
-type Props = NativeStackScreenProps<DexStackParamList, "CloudDexOverview">;
+type Props = NativeStackScreenProps<IndexStackParamList, "CloudDexOverview">;
 
 interface UpNext {
   prediction: CloudPrediction;

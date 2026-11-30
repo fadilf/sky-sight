@@ -265,11 +265,11 @@ export function SightingDetailView({
     if (i !== pageIndex) setPageIndex(i);
   };
 
-  // Genus / special rows can jump to that entry in the Genera tab, which
+  // Genus / special rows can jump to that entry in the Index tab, which
   // grows the matching tile open (see GenusGuideScreen's `open` param).
   const openInGenera = (kind: string, id: string) => {
     const key = kind === "special" ? SPECIAL_KEY : id;
-    navigation.getParent()?.navigate("GenusTab", { open: key });
+    navigation.getParent()?.navigate("GenusTab", { screen: "IndexHome", params: { open: key } });
   };
 
   return (
@@ -385,11 +385,11 @@ export function SightingDetailView({
                       <Pressable
                         onPress={() => openInGenera(c.kind, c.id)}
                         accessibilityRole="link"
-                        accessibilityLabel={`Open ${c.name} in the Genera guide`}
+                        accessibilityLabel={`Open ${c.name} in the Index`}
                         style={({ pressed }) => [s.wordLink, pressed && { opacity: 0.7 }]}
                       >
                         <Text style={s.wordLinkText}>
-                          {`OPEN ${c.kind === "special" ? "SPECIAL CLOUDS" : c.name.toUpperCase()} IN GENERA`}
+                          {`OPEN ${c.kind === "special" ? "SPECIAL CLOUDS" : c.name.toUpperCase()} IN INDEX`}
                         </Text>
                         <PixelIcon name="chevron-right" size={16} color={colors.sky} />
                       </Pressable>

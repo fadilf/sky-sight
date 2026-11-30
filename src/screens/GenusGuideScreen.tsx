@@ -31,7 +31,7 @@ import { getCollectedKeys, getSightings } from "../storage/collection";
 import { taxonomy } from "../taxonomy";
 import { pixelFont } from "../theme/retro";
 import { useAppTheme } from "../theme/ThemeProvider";
-import type { RootTabParamList } from "../navigation/types";
+import type { IndexStackParamList } from "../navigation/types";
 import { CloudDexBar } from "../components/CloudDexBar";
 import { computeProgress } from "../progress/progress";
 
@@ -144,10 +144,10 @@ export function GenusGuideScreen() {
     setClosing(false);
   }, []);
 
-  // Deep link from elsewhere (e.g. an observation's "Open … in Genera"):
+  // Deep link from elsewhere (e.g. an observation's "Open … in Index"):
   // grow the requested entry open once the screen is measured.
-  const route = useRoute<RouteProp<RootTabParamList, "GenusTab">>();
-  const navigation = useNavigation<NavigationProp<RootTabParamList>>();
+  const route = useRoute<RouteProp<IndexStackParamList, "IndexHome">>();
+  const navigation = useNavigation<NavigationProp<IndexStackParamList>>();
   const pendingOpen = route.params?.open;
   useEffect(() => {
     if (!pendingOpen || !size) return;
@@ -203,8 +203,8 @@ export function GenusGuideScreen() {
         accessibilityElementsHidden={hidden}
       >
         <ScreenHeader
-          title="Genera"
-          subtitle="Field guide · WMO Cloud Atlas"
+          title="Index"
+          subtitle="Cloud genera · WMO Cloud Atlas"
           right={
             <IconButton
               icon={searchOpen ? "close" : "search"}
@@ -252,13 +252,7 @@ export function GenusGuideScreen() {
             ) : null}
             <CloudDexBar
               progress={progress}
-              focusKind="genus"
-              onPress={() =>
-                navigation.navigate("DexTab", {
-                  screen: "CloudDexOverview",
-                  initial: false,
-                })
-              }
+              onPress={() => navigation.navigate("CloudDexOverview")}
             />
           </View>
         </ScreenHeader>

@@ -21,8 +21,6 @@ import {
 } from "../components/pixel";
 import { DexHeaderButton } from "../components/dex/DexHeaderButton";
 import { DexLogTile } from "../components/dex/DexLogTile";
-import { CloudDexBar } from "../components/CloudDexBar";
-import { computeProgress } from "../progress/progress";
 import {
   ExpandingOverlay,
   useReduceMotion,
@@ -42,7 +40,6 @@ import {
 import type { DexStackParamList } from "../navigation/types";
 import {
   getSightings,
-  getCollectedKeys,
   getStats,
   type CollectionStats,
   type Sighting,
@@ -72,8 +69,6 @@ export function DexGalleryScreen({ navigation }: Props) {
   const { width } = useWindowDimensions();
   const [sightings, setSightings] = useState<Sighting[]>([]);
   const [stats, setStats] = useState<CollectionStats | null>(null);
-  const [collected, setCollected] = useState<Set<string>>(new Set());
-  const progress = useMemo(() => computeProgress(collected), [collected]);
   const [loaded, setLoaded] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [importing, setImporting] = useState(false);
@@ -94,14 +89,9 @@ export function DexGalleryScreen({ navigation }: Props) {
     setOpenMenu((open) => (open === menu ? "none" : menu));
 
   const reload = useCallback(async () => {
-    const [rows, nextStats, keys] = await Promise.all([
-      getSightings(),
-      getStats(),
-      getCollectedKeys(),
-    ]);
+    const [rows, nextStats] = await Promise.all([getSightings(), getStats()]);
     setSightings(rows);
     setStats(nextStats);
-    setCollected(keys);
   }, []);
 
   const onExport = useCallback(async () => {
@@ -193,15 +183,10 @@ export function DexGalleryScreen({ navigation }: Props) {
       let active = true;
       (async () => {
         try {
-          const [rows, nextStats, keys] = await Promise.all([
-            getSightings(),
-            getStats(),
-            getCollectedKeys(),
-          ]);
+          const [rows, nextStats] = await Promise.all([getSightings(), getStats()]);
           if (active) {
             setSightings(rows);
             setStats(nextStats);
-            setCollected(keys);
           }
         } catch (e) {
           if (__DEV__) console.warn("[gallery] Failed to load sightings:", e);
@@ -356,10 +341,6 @@ export function DexGalleryScreen({ navigation }: Props) {
             </>
           }
         >
-          <CloudDexBar
-            progress={progress}
-            onPress={() => navigation.navigate("CloudDexOverview")}
-          />
           {searchOpen ? (
             <View
               style={[
