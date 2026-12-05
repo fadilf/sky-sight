@@ -23,7 +23,7 @@ The project is built with Expo SDK 57, React Native 0.86, TypeScript, React Navi
 - Detects multiple cloud variants in one scene and stores each accepted variant as a dex sighting.
 - Persists the collection locally with SQLite and copies photos into app-private document storage.
 - Shows a bento-style Dex gallery, observation detail pages, per-word taxonomy explanations, alternate guesses, model metadata, detection boxes, and location maps.
-- Shows a Map tab with located sightings, photo markers, radar overlay support, and "what you might see" cloud forecasts.
+- Shows a Map tab with located sightings, photo markers, RainViewer radar playback and scrubbing, and "what you might see" cloud forecasts. On Android, playback keeps radar tiles loaded between frames.
 - Exports and restores complete collection backups as zip files containing the SQLite database, photos, and a readable manifest.
 
 ## Taxonomy

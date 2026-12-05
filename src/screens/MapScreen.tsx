@@ -342,7 +342,8 @@ export function MapScreen() {
     return () => clearInterval(t);
   }, [playing, frameCount]);
 
-  const radarFrame = radar?.frames[Math.min(frameIndex, frameCount - 1)];
+  const radarIndex = Math.min(frameIndex, Math.max(frameCount - 1, 0));
+  const radarFrame = radar?.frames[radarIndex];
 
   // ------------------------------------------------------------- layer switch
   const changeLayer = useCallback(
@@ -438,21 +439,32 @@ export function MapScreen() {
         onRegionChangeComplete={handleRegionChangeComplete}
         onPress={handleMapPress}
       >
-        {layer === "radar" && radar && radarFrame ? (
-          <UrlTile
-            // Remount per frame so the overlay swaps cleanly.
-            key={radarFrame.urlTemplate}
-            urlTemplate={radarFrame.urlTemplate}
-            tileSize={radar.tileSize}
-            // RainViewer serves z ≤ 7. Android can upscale beyond that via
-            // maximumNativeZ; elsewhere cap the overlay at the native max.
-            {...(Platform.OS === "android"
-              ? { maximumZ: 19, maximumNativeZ: radar.maxZoom }
-              : { maximumZ: radar.maxZoom })}
-            opacity={0.75}
-            zIndex={1}
-          />
-        ) : null}
+        {layer === "radar" && radar && (
+          Platform.OS === "android"
+            // Updating a tile's URL clears its native cache. Keep one overlay
+            // per frame and switch opacity so playback can reuse loaded tiles.
+            ? radar.frames.map((frame, index) => (
+                <UrlTile
+                  key={frame.urlTemplate}
+                  urlTemplate={frame.urlTemplate}
+                  tileSize={radar.tileSize}
+                  maximumZ={19}
+                  maximumNativeZ={radar.maxZoom}
+                  opacity={index === radarIndex ? 0.75 : 0}
+                  zIndex={1}
+                />
+              ))
+            // Google Maps on iOS doesn't support UrlTile opacity or overzoom.
+            : radarFrame && (
+                <UrlTile
+                  key={radarFrame.urlTemplate}
+                  urlTemplate={radarFrame.urlTemplate}
+                  tileSize={radar.tileSize}
+                  maximumZ={radar.maxZoom}
+                  zIndex={1}
+                />
+              )
+        )}
 
         {layer !== "forecast" &&
           clusters.map((c) => {
@@ -554,7 +566,7 @@ export function MapScreen() {
         <RadarPanel
           timeline={radar}
           loading={radarLoading}
-          index={Math.min(frameIndex, Math.max(frameCount - 1, 0))}
+          index={radarIndex}
           onIndexChange={(i) => {
             setPlaying(false);
             setFrameIndex(i);
