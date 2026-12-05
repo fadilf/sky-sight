@@ -17,10 +17,15 @@ import { useEffect, useMemo } from "react";
 import { View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
-import type { DexStackParamList, RootTabParamList } from "./src/navigation/types";
+import type {
+  DexStackParamList,
+  IndexStackParamList,
+  RootTabParamList,
+} from "./src/navigation/types";
 import { PixelIcon, type PixelIconName } from "./src/components/PixelIcon";
 import { RetroSvgIcon } from "./src/components/RetroSvgIcon";
 import { SkySightLogo } from "./src/components/SkySightLogo";
+import { CloudDexOverviewScreen } from "./src/screens/CloudDexOverviewScreen";
 import { CaptureScreen } from "./src/screens/CaptureScreen";
 import { DexGalleryScreen } from "./src/screens/DexGalleryScreen";
 import { GenusGuideScreen } from "./src/screens/GenusGuideScreen";
@@ -32,6 +37,7 @@ import { ThemeProvider, useAppTheme } from "./src/theme/ThemeProvider";
 
 const Tab = createBottomTabNavigator<RootTabParamList>();
 const DexStack = createNativeStackNavigator<DexStackParamList>();
+const IndexStack = createNativeStackNavigator<IndexStackParamList>();
 
 const TAB_ICONS: Record<
   keyof RootTabParamList,
@@ -66,9 +72,19 @@ function DexStackNavigator() {
       <DexStack.Screen
         name="SightingDetail"
         component={SightingDetailScreen}
-        options={{ title: "Observation" }}
+        // The screen draws its own ScreenHeader (back + ⋯ menu).
+        options={{ title: "Observation", headerShown: false }}
       />
     </DexStack.Navigator>
+  );
+}
+
+function IndexStackNavigator() {
+  return (
+    <IndexStack.Navigator screenOptions={{ headerShown: false }}>
+      <IndexStack.Screen name="IndexHome" component={GenusGuideScreen} />
+      <IndexStack.Screen name="CloudDexOverview" component={CloudDexOverviewScreen} />
+    </IndexStack.Navigator>
   );
 }
 
@@ -142,7 +158,7 @@ function AppNavigation() {
             },
             tabBarIcon: ({ color, size }) => {
               if (route.name === "DexTab") {
-                return <SkySightLogo size={size} showBackground={false} />;
+                return <SkySightLogo size={size} color={color} />;
               }
               const icon = TAB_ICONS[route.name];
               return icon ? (
@@ -156,12 +172,12 @@ function AppNavigation() {
           <Tab.Screen
             name="DexTab"
             component={DexStackNavigator}
-            options={{ title: "Dex" }}
+            options={{ title: "Log" }}
           />
           <Tab.Screen
             name="GenusTab"
-            component={GenusGuideScreen}
-            options={{ title: "Genera" }}
+            component={IndexStackNavigator}
+            options={{ title: "Index" }}
           />
           <Tab.Screen
             name="MapTab"

@@ -61,6 +61,22 @@ export function applyColorScheme(scheme: ColorSchemeId) {
   Object.assign(RETRO, COLOR_SCHEMES[scheme].colors);
 }
 
+/** Linear blend of two #rrggbb colors; t=0 → a, t=1 → b. */
+export function mix(a: string, b: string, t: number): string {
+  const p = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+  const [ar, ag, ab] = p(a);
+  const [br, bg, bb] = p(b);
+  const c = (x: number, y: number) =>
+    Math.round(x + (y - x) * t).toString(16).padStart(2, "0");
+  return `#${c(ar, br)}${c(ag, bg)}${c(ab, bb)}`;
+}
+
+/** #rrggbb + alpha (0–1) → rgba() string. */
+export function withAlpha(hex: string, alpha: number): string {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+  return `rgba(${r},${g},${b},${alpha})`;
+}
+
 export const pixelFont: TextStyle = {
   fontFamily: "PixelifySans_400Regular",
 };
