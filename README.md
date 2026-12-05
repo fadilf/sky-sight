@@ -7,10 +7,14 @@ The project is built with Expo SDK 57, React Native 0.86, TypeScript, React Navi
 ## Screenshots
 
 <p>
-  <img src="docs/screenshots/dex-gallery.jpg" alt="Dex gallery" width="180" />
-  <img src="docs/screenshots/observation-breakdown.jpg" alt="Observation taxonomy breakdown" width="180" />
-  <img src="docs/screenshots/genus-guide.jpg" alt="Cloud genera field guide" width="180" />
-  <img src="docs/screenshots/classification-result.jpg" alt="Classification result variants" width="180" />
+  <img src="docs/screenshots/field-log.jpg" alt="Field Log with recent cloud sightings" width="180" />
+  <img src="docs/screenshots/observation.jpg" alt="Saved observation with the identified cloud outlined" width="180" />
+  <img src="docs/screenshots/cloud-index.jpg" alt="Cloud Index organized by altitude" width="180" />
+</p>
+<p>
+  <img src="docs/screenshots/genus-guide.jpg" alt="Cumulus entry in the Cloud Index" width="180" />
+  <img src="docs/screenshots/classification-result.jpg" alt="Cloud classification result before saving" width="180" />
+  <img src="docs/screenshots/logged.jpg" alt="Confirmation that a sighting was added to the Dex" width="180" />
 </p>
 
 ## What It Does
