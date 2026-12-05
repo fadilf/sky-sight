@@ -123,26 +123,6 @@ export function MarkerSnapshot({
   );
 }
 
-/** Legacy API (photo-keyed, no badge). Kept for existing importers. */
-export function CircularMarkerSnapshot({
-  photoUri,
-  onReady,
-  onError,
-}: {
-  photoUri: string;
-  onReady: (photoUri: string, markerImageUri: string) => void;
-  onError: (photoUri: string) => void;
-}) {
-  return (
-    <MarkerSnapshot
-      photoUri={photoUri}
-      imageKey={photoUri}
-      onReady={(_, uri) => onReady(photoUri, uri)}
-      onError={() => onError(photoUri)}
-    />
-  );
-}
-
 interface Props {
   coordinate: { latitude: number; longitude: number };
   /** Cover photo for the sighting/cluster, or null -> plain tile fallback. */

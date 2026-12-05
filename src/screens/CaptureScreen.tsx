@@ -446,8 +446,6 @@ export function CaptureScreen() {
       const [result, collectedKeys] = await Promise.all([
         classifier.classify({
           photoUris: uris,
-          capturedAt: observedAt ? new Date(observedAt) : undefined,
-          location,
           context: context ?? undefined,
         }),
         getCollectedKeys().catch(() => undefined),

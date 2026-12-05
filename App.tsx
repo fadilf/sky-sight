@@ -4,10 +4,7 @@ import {
   PixelifySans_600SemiBold,
   PixelifySans_700Bold,
 } from "@expo-google-fonts/pixelify-sans";
-import {
-  Silkscreen_400Regular,
-  Silkscreen_700Bold,
-} from "@expo-google-fonts/silkscreen";
+import { Silkscreen_700Bold } from "@expo-google-fonts/silkscreen";
 import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
 import { DarkTheme, NavigationContainer } from "@react-navigation/native";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
@@ -91,7 +88,6 @@ function IndexStackNavigator() {
 export default function App() {
   const [fontsLoaded, fontError] = useFonts({
     ...PixelIcon.font,
-    Silkscreen_400Regular,
     Silkscreen_700Bold,
     PixelifySans_400Regular,
     PixelifySans_500Medium,

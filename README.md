@@ -53,7 +53,7 @@ A single accepted observation can unlock several taxa. For example, "Altocumulus
 - `react-native-maps` for location views
 - OpenRouter via the OpenAI SDK for vision classification
 - Open-Meteo for keyless weather context
-- JSZip plus Expo Sharing/Document Picker for backup export and restore
+- JSZip for backup archives, Expo FileSystem for export, and Expo Document Picker for restore
 
 ## Getting Started
 
@@ -153,7 +153,7 @@ The user's dex is local-first and app-private:
 - SQLite database: `Paths.document/SQLite/skysight.db`
 - Persisted photos: `Paths.document/photos/`
 
-There is no server copy of the collection. The Dex screen includes export and restore controls; export creates a zip with the database, persisted photos, and `manifest.json`.
+The Log includes export and restore controls. Export saves a zip with the database, persisted photos, and `manifest.json` to a directory you pick.
 
 Be careful when testing native builds. Commands such as `adb uninstall`, `pm clear`, restoring a backup, deleting app document paths, changing application IDs, or installing a differently signed APK over an existing app can erase or orphan the collection. Export a backup before any destructive device action.
 

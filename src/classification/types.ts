@@ -26,8 +26,6 @@ export interface ClassifierInput {
    * fused into one prediction, NOT classified separately.
    */
   photoUris: string[];
-  location?: GeoPoint;
-  capturedAt?: Date;
   context?: WeatherContext;
 }
 

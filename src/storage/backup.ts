@@ -1,5 +1,4 @@
 import { Directory, File, Paths } from "expo-file-system";
-import * as Sharing from "expo-sharing";
 import JSZip from "jszip";
 import {
   closeDatabase,
@@ -24,7 +23,7 @@ const PHOTO_DIR = "photos";
 const DB_SUBDIR = "SQLite";
 
 export interface BackupResult {
-  /** URI of the generated zip in the selected destination or app cache. */
+  /** URI of the generated zip in the selected destination. */
   uri: string;
   fileName: string;
   sightingCount: number;
@@ -35,16 +34,9 @@ export interface BackupResult {
 const timestampSlug = (d: Date): string =>
   d.toISOString().replace(/[:.]/g, "-").replace("Z", "");
 
-/**
- * Bundles the full collection — a consistent SQLite snapshot, every persisted
- * photo, and a human-readable JSON manifest — into a single zip in the cache
- * directory. The DB is the source of truth on restore; the JSON is redundant
- * insurance that stays readable even if the binary format ever breaks. When a
- * destination URI is supplied, the archive is written directly there;
- * otherwise it is written to cache for the share-sheet flow.
- */
+/** Exports a SQLite snapshot, photos, and a readable manifest to the selected directory. */
 export const createBackup = async (
-  destinationUri?: string
+  destinationUri: string
 ): Promise<BackupResult> => {
   const now = new Date();
   const zip = new JSZip();
@@ -72,11 +64,7 @@ export const createBackup = async (
 
   const bytes = await zip.generateAsync({ type: "uint8array" });
   const fileName = `sky-sight-backup-${timestampSlug(now)}.zip`;
-  const destination = destinationUri ? new Directory(destinationUri) : undefined;
-  const out = destination
-    ? destination.createFile(fileName, "application/zip")
-    : new File(Paths.cache, fileName);
-  if (!destination && out.exists) out.delete();
+  const out = new Directory(destinationUri).createFile(fileName, "application/zip");
   out.write(bytes);
 
   return {
@@ -175,22 +163,4 @@ export const restoreBackup = async (zipUri: string): Promise<RestoreResult> => {
     photoCount,
     exportedAt: manifest.exportedAt ?? "",
   };
-};
-
-/**
- * Creates a backup and opens the system share sheet so the user can save it to
- * a computer, Drive, email, etc. Resolves once the dialog is dismissed.
- * Throws if sharing is unavailable on the platform.
- */
-export const shareBackup = async (): Promise<BackupResult> => {
-  const result = await createBackup();
-  if (!(await Sharing.isAvailableAsync())) {
-    throw new Error("Sharing is not available on this device.");
-  }
-  await Sharing.shareAsync(result.uri, {
-    mimeType: "application/zip",
-    dialogTitle: "Save Sky Sight backup",
-    UTI: "public.zip-archive",
-  });
-  return result;
 };

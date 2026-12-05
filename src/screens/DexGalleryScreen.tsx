@@ -38,12 +38,7 @@ import {
   type LogSection,
 } from "../components/dex/dexLog";
 import type { DexStackParamList } from "../navigation/types";
-import {
-  getSightings,
-  getStats,
-  type CollectionStats,
-  type Sighting,
-} from "../storage/collection";
+import { getSightings, type Sighting } from "../storage/collection";
 import { createBackup, restoreBackup } from "../storage/backup";
 import {
   ensureBackupNotificationsEnabled,
@@ -68,7 +63,6 @@ export function DexGalleryScreen({ navigation }: Props) {
   const { colorScheme, colors, setColorScheme } = useAppTheme();
   const { width } = useWindowDimensions();
   const [sightings, setSightings] = useState<Sighting[]>([]);
-  const [stats, setStats] = useState<CollectionStats | null>(null);
   const [loaded, setLoaded] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [importing, setImporting] = useState(false);
@@ -89,9 +83,7 @@ export function DexGalleryScreen({ navigation }: Props) {
     setOpenMenu((open) => (open === menu ? "none" : menu));
 
   const reload = useCallback(async () => {
-    const [rows, nextStats] = await Promise.all([getSightings(), getStats()]);
-    setSightings(rows);
-    setStats(nextStats);
+    setSightings(await getSightings());
   }, []);
 
   const onExport = useCallback(async () => {
@@ -183,11 +175,8 @@ export function DexGalleryScreen({ navigation }: Props) {
       let active = true;
       (async () => {
         try {
-          const [rows, nextStats] = await Promise.all([getSightings(), getStats()]);
-          if (active) {
-            setSightings(rows);
-            setStats(nextStats);
-          }
+          const rows = await getSightings();
+          if (active) setSightings(rows);
         } catch (e) {
           if (__DEV__) console.warn("[gallery] Failed to load sightings:", e);
         } finally {

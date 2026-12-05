@@ -3,7 +3,6 @@ import type {
   CloudForecastHour,
   ForecastOptions,
   GeoPoint,
-  TileLayer,
   WeatherContext,
   WeatherProvider,
 } from "./types";
@@ -43,12 +42,6 @@ export class StubWeatherProvider implements WeatherProvider {
       return hourAt(point, time);
     });
     return { location: point, issuedAt, hours, modelVersion: this.version };
-  }
-
-  tileUrlTemplate(_layer: TileLayer): string | null {
-    // The stub serves no tiles — a real provider (OpenWeatherMap, NOAA GOES)
-    // returns an XYZ template. The Map tab should treat null as "no overlay".
-    return null;
   }
 }
 

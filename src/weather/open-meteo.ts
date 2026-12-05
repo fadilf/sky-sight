@@ -3,7 +3,6 @@ import type {
   CloudForecastHour,
   ForecastOptions,
   GeoPoint,
-  TileLayer,
   WeatherContext,
   WeatherProvider,
 } from "./types";
@@ -15,11 +14,6 @@ import type {
  * the EXPO_PUBLIC_* bundle-extraction risk that keyed providers have. Global
  * coverage, hourly, up to 16 days ahead.
  *
- * Covers goals 1 (classifier priors) and 3 (forecast). It is data-only and
- * serves no map tiles, so `tileUrlTemplate` returns null — the Map tab must use
- * a tile provider (OpenWeatherMap clouds, NOAA GOES) for goal 2.
- *
- * Variable names verified against https://open-meteo.com/en/docs (SDK 54 era).
  * Note: `lifted_index` is NOT offered by the standard forecast endpoint, so
  * `liftedIndex` is always undefined here; CAPE carries the instability signal.
  *
@@ -128,10 +122,6 @@ export class OpenMeteoProvider implements WeatherProvider {
       hours,
       modelVersion: this.version,
     };
-  }
-
-  tileUrlTemplate(_layer: TileLayer): string | null {
-    return null; // data-only provider
   }
 
   /**

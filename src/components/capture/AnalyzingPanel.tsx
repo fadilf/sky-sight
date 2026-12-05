@@ -2,7 +2,6 @@ import { Image } from "expo-image";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   Animated,
-  Easing,
   ScrollView,
   StyleSheet,
   View,

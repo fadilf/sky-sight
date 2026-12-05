@@ -1,8 +1,4 @@
-/**
- * Shared 8-bit building blocks for the redesigned screens (see the design
- * canvas). Everything reads colors from the active palette via useAppTheme so
- * the four color schemes keep working.
- */
+/** Shared pixel-style UI primitives. */
 import type { ComponentProps, ReactNode } from "react";
 import {
   Pressable,
@@ -24,60 +20,6 @@ export type PixelIconName = ComponentProps<typeof PixelIcon>["name"];
 export function useHeaderColor(): string {
   const { colors } = useAppTheme();
   return mix(colors.background, colors.panel, 0.4);
-}
-
-/** Segmented progress bar, e.g. 28 cells for the CloudDex count. */
-export function PixelProgressBar({
-  value,
-  total,
-  segments = 28,
-  height = 10,
-  color,
-  highlightIndex,
-  highlightColor,
-  accessibilityLabel,
-  style,
-  cells,
-}: {
-  /** Explicit per-segment fill (overrides value/total/segments for drawing). */
-  cells?: boolean[];
-  value: number;
-  total: number;
-  segments?: number;
-  height?: number;
-  color?: string;
-  /** Segment to draw in `highlightColor` (e.g. the one a new catch filled). */
-  highlightIndex?: number;
-  highlightColor?: string;
-  accessibilityLabel?: string;
-  style?: StyleProp<ViewStyle>;
-}) {
-  const { colors } = useAppTheme();
-  const filled = total > 0 ? Math.round((value / total) * segments) : 0;
-  return (
-    <View
-      accessible
-      accessibilityRole="progressbar"
-      accessibilityLabel={accessibilityLabel ?? `${value} of ${total}`}
-      accessibilityValue={{ min: 0, max: total, now: value }}
-      style={[{ flexDirection: "row", gap: 2, height }, style]}
-    >
-      {Array.from({ length: cells ? cells.length : segments }, (_, i) => (
-        <View
-          key={i}
-          style={{
-            flex: 1,
-            backgroundColor:
-              i === highlightIndex
-                ? highlightColor ?? colors.green
-                : (cells ? cells[i] : i < filled)
-                  ? color ?? colors.yellow
-                  : colors.panel,
-          }}
-        />
-      ))}
-    </View>
-  );
 }
 
 /** Square icon button with a 44pt touch target. */

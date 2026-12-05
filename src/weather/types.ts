@@ -1,21 +1,6 @@
 import type { GeoPoint, WeatherContext } from "../classification/types";
 
-/**
- * The weather module is the single producer of meteorological data for the app.
- * It feeds three consumers:
- *   1. the classifier  — `getContext` returns the exact `WeatherContext` shape
- *      that `ClassifierInput.context` expects, so conditions at capture time can
- *      be passed to the model as a prior (cloud layers, instability, sun angle).
- *   2. the "what to expect" UI — `getForecast` returns hourly cloud-relevant
- *      variables to drive a forecast of likely phenomena.
- *   3. the Map tab — `tileUrlTemplate` yields an XYZ overlay URL, or null when a
- *      provider serves no tiles (e.g. the offline stub, or a data-only source).
- *
- * GeoPoint / WeatherContext live in classification/types and are re-exported here
- * so there is one source of truth for the prompt-facing shape. Importing them is
- * type-only and introduces no runtime/circular dependency (classification never
- * imports weather).
- */
+/** The classifier and weather providers share the same context types. */
 export type { GeoPoint, WeatherContext };
 
 export type CloudLayer = "low" | "mid" | "high";
@@ -53,29 +38,12 @@ export interface ForecastOptions {
   hours?: number;
 }
 
-/** Raster layers we can overlay on the Map tab. */
-export type TileLayer = "clouds" | "precipitation";
-
 export interface WeatherProvider {
   readonly version: string;
 
-  /**
-   * Conditions at a point and time, shaped for the classifier prompt (goal 1).
-   * `at` defaults to now. Returns null when no reliable observation exists close
-   * enough to `at` (e.g. a capture time outside the available data window) — the
-   * caller should then classify on the photo alone rather than pass stale priors.
-   */
+  /** Capture-time conditions for the classifier, or null if no nearby hour is available. */
   getContext(point: GeoPoint, at?: Date): Promise<WeatherContext | null>;
 
-  /**
-   * Hourly cloud-relevant forecast for the "what to expect" feature (goal 3).
-   */
+  /** Hourly cloud conditions for forecast predictions. */
   getForecast(point: GeoPoint, opts?: ForecastOptions): Promise<CloudForecast>;
-
-  /**
-   * XYZ tile-URL template for a map overlay (goal 2), with `{z}/{x}/{y}`
-   * placeholders for the map library to substitute — or null if this provider
-   * serves no tiles for the requested layer.
-   */
-  tileUrlTemplate(layer: TileLayer): string | null;
 }

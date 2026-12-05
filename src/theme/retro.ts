@@ -85,17 +85,6 @@ export const headingFont: TextStyle = {
   fontFamily: "Silkscreen_700Bold",
 };
 
-export const pixelPanel: ViewStyle = {
-  borderWidth: 3,
-  borderColor: RETRO.ink,
-  borderRadius: 2,
-  shadowColor: RETRO.ink,
-  shadowOffset: { width: 4, height: 4 },
-  shadowOpacity: 1,
-  shadowRadius: 0,
-  elevation: 5,
-};
-
 export const pixelButton: ViewStyle = {
   borderWidth: 3,
   borderColor: RETRO.ink,

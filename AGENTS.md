@@ -16,18 +16,17 @@ Actions that require this confirmation include (not exhaustively):
 - `pm clear`, factory-reset-style commands, or deleting the SQLite/photos directories directly.
 - Re-signing, key changes, or `applicationId` changes that orphan the installed app's data.
 
-**Before any of the above, offer to back up first.** The app has a built-in export (`shareBackup` in `src/storage/backup.ts`, surfaced as the export control on the Dex screen) that bundles the DB + photos into a shareable zip. If a build swap is unavoidable, walk the user through exporting a backup, confirm they have the zip saved **off-device**, and only then proceed. Reinstalling and importing that zip is the only reliable recovery path.
+**Before any of the above, offer to back up first.** The Log's export control saves a zip containing the DB and photos to a directory the user picks (`createBackup` in `src/storage/backup.ts`). If a build swap is unavoidable, walk the user through exporting a backup, confirm they have the zip saved **off-device**, and only then proceed. Reinstalling and importing that zip is the only reliable recovery path.
 
 If you are ever unsure whether an action touches the collection, assume it does and ask.
 
 ## ⚠️ Expo has changed — read the versioned docs first
 
-Before writing any Expo/React Native code, consult the exact SDK 54 docs at
-https://docs.expo.dev/versions/v54.0.0/ . APIs have shifted across versions (e.g. `expo-file-system` is now class-based `new File(uri).base64()`; `expo-image-manipulator` uses `ImageManipulator.manipulate()`; `expo-camera` exposes `CameraView` + `useCameraPermissions`). Do not rely on training-data memory for these — verify against the versioned page.
+Before writing Expo/React Native code, consult the [Expo SDK 57 reference](https://docs.expo.dev/versions/v57.0.0/) for the APIs in use. Check the installed package types too when docs and code differ.
 
 ## Stack
 
-- **Expo SDK 54** (React Native 0.81, React 19), **TypeScript** (strict).
+- **Expo SDK 57** (React Native 0.86, React 19), **TypeScript** (strict).
 - **Navigation:** React Navigation v7 — bottom tabs + native stack (no expo-router).
 - **Storage:** `expo-sqlite` (async API) for the collection.
 - **Classifier:** a vision LLM via the `openai` SDK pointed at **OpenRouter** (OpenAI-compatible). Swappable by env var.
@@ -50,15 +49,15 @@ There is no `.env` checked in. To enable the real classifier, set `EXPO_PUBLIC_O
 data/                    taxonomy.json (WMO atlas as data) + achievements.json
 src/taxonomy/            Types + loader + lookup/validation/formatting helpers
 src/classification/      Classifier interface, stub, OpenRouter VLM, prompt builder
-src/storage/             collection.ts — SQLite store (sightings, sighting_taxa, sighting_photos)
-src/navigation/          Param-list types for the tabs + Dex stack
-src/screens/             DexGallery, SightingDetail, GenusGuide, Map, Capture
-src/components/          ResultPanel
-src/utils/               time formatting
-App.tsx                  Tab navigator (Dex / Map / Camera); Dex is a nested stack
+src/storage/             SQLite collection and backup export/restore
+src/navigation/          Param lists for tabs and nested stacks
+src/screens/             Log, sighting detail, Index, CloudDex overview, Map, Camera
+src/components/          Shared and feature-specific UI
+src/weather/              Weather context, cloud forecasts, and RainViewer radar
+App.tsx                  Tab navigator (Log / Index / Map / Camera)
 ```
 
-App shape: a 3-tab bottom bar. **Dex** (default) is a stack — a bento gallery of sightings → a tappable detail view (photo carousel + per-word breakdown) and a genus knowledge-base/achievement subpage. **Map** is a placeholder. **Camera** captures one or more photos and fuses them into a single prediction.
+**Log** (default) shows saved sightings and their detail views. **Index** shows the cloud guide and CloudDex progress. **Map** shows located sightings, radar playback, and a local cloud forecast. **Camera** captures or imports photos and classifies them together as one scene, which can contain several cloud variants.
 
 ## Conventions & things to know
 
