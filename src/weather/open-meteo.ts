@@ -252,7 +252,7 @@ const nearestHour = (hours: ParsedHour[], at: Date): ParsedHour | undefined => {
  * NOAA solar-position equations. Open-Meteo doesn't return this. Accurate to
  * ~0.5° — ample for gating twilight special clouds (≤0° = sun below horizon).
  */
-const solarElevationDeg = (point: GeoPoint, at: Date): number => {
+export const solarElevationDeg = (point: GeoPoint, at: Date): number => {
   const rad = Math.PI / 180;
   const dayOfYear =
     (Date.UTC(at.getUTCFullYear(), at.getUTCMonth(), at.getUTCDate()) -

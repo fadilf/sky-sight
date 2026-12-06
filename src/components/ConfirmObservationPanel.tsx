@@ -1,27 +1,25 @@
 import DateTimePicker, {
   DateTimePickerAndroid,
 } from "@react-native-community/datetimepicker";
+import { Image } from "expo-image";
 import * as Location from "expo-location";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
-  Image,
   Platform,
   Pressable,
   ScrollView,
   StyleSheet,
-  Switch,
   View,
 } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { GeoPoint } from "../classification/types";
-import { headingFont, pixelButton, pixelFont, pixelPanel, RETRO } from "../theme/retro";
-import { usePaletteStyleRefresh } from "../theme/ThemeProvider";
+import { headingFont, withAlpha, type RetroPalette } from "../theme/retro";
+import { useAppTheme } from "../theme/ThemeProvider";
 import { formatCoords } from "../utils/geo";
+import { formatDateTime, OutlineButton } from "./capture/shared";
 import { MapPickerModal } from "./MapPickerModal";
-import { PixelIcon } from "./PixelIcon";
-import { RetroSvgIcon } from "./RetroSvgIcon";
+import { PixelButton } from "./pixel";
 import { Text } from "./RetroText";
 
 export interface ConfirmedObservation {
@@ -31,11 +29,15 @@ export interface ConfirmedObservation {
 
 export interface ConfirmObservationPanelProps {
   photoUris: string[];
-  /** Median EXIF capture time across the photos, if any carried one. */
+  /** Capture time resolved from the photos, if any. */
   initialTime: number | null;
-  /** GPS fix read from photo EXIF, if any. */
+  /** GPS fix resolved from the photos / device, if any. */
   initialLocation: GeoPoint | null;
+  /** One line explaining what is missing, e.g. "One library photo had no location." */
+  missingNote: string;
   onConfirm: (value: ConfirmedObservation) => void;
+  /** Analyze with only what was resolved automatically (no edits). */
+  onSkip: () => void;
   onBack: () => void;
 }
 
@@ -43,36 +45,33 @@ type TimeSource = "photo" | "now" | "custom";
 type LocationSource = "photo" | "current" | "map";
 
 const TIME_SOURCE_LABEL: Record<TimeSource, string> = {
-  photo: "From photo",
-  now: "Current time",
-  custom: "Custom",
+  photo: "✓ from photo",
+  now: "now",
+  custom: "edited",
 };
 
 const LOCATION_SOURCE_LABEL: Record<LocationSource, string> = {
-  photo: "From photo",
-  current: "Current location",
-  map: "Picked on map",
+  photo: "✓ from photo",
+  current: "✓ current",
+  map: "✓ from map",
 };
 
-const formatDateTime = (ms: number): string =>
-  new Date(ms).toLocaleString(undefined, {
-    weekday: "short",
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-  });
-
+/**
+ * "Check details" bottom sheet shown over the camera when a capture's time or
+ * place could not be resolved automatically. Each value can be edited, or
+ * excluded ("Don't use") so it is neither sent to the classifier nor saved.
+ */
 export function ConfirmObservationPanel({
   photoUris,
   initialTime,
   initialLocation,
+  missingNote,
   onConfirm,
+  onSkip,
   onBack,
 }: ConfirmObservationPanelProps) {
-  usePaletteStyleRefresh(() => { styles = createStyles(); });
-  const insets = useSafeAreaInsets();
+  const { colors } = useAppTheme();
+  const s = useMemo(() => createStyles(colors), [colors]);
 
   const [timeEnabled, setTimeEnabled] = useState(true);
   const [time, setTime] = useState<number>(initialTime ?? Date.now());
@@ -81,7 +80,7 @@ export function ConfirmObservationPanel({
   );
   const [iosPickerOpen, setIosPickerOpen] = useState(false);
 
-  const [locationEnabled, setLocationEnabled] = useState(!!initialLocation);
+  const [locationEnabled, setLocationEnabled] = useState(true);
   const [location, setLocation] = useState<GeoPoint | null>(initialLocation);
   const [locationSource, setLocationSource] = useState<LocationSource | null>(
     initialLocation ? "photo" : null
@@ -92,6 +91,7 @@ export function ConfirmObservationPanel({
   const setCustomTime = (date: Date) => {
     setTime(date.getTime());
     setTimeSource("custom");
+    setTimeEnabled(true);
   };
 
   const editTime = () => {
@@ -111,11 +111,6 @@ export function ConfirmObservationPanel({
     } else {
       setIosPickerOpen((open) => !open);
     }
-  };
-
-  const useNow = () => {
-    setTime(Date.now());
-    setTimeSource("now");
   };
 
   const useCurrentLocation = async () => {
@@ -156,155 +151,175 @@ export function ConfirmObservationPanel({
     });
   };
 
+  const locationMissing = locationEnabled && !location;
+  const n = photoUris.length;
+
   return (
-    <View style={[styles.overlay, { paddingTop: insets.top }]}>
-      <View style={styles.header}>
-        <Pressable onPress={onBack} hitSlop={10} style={styles.backButton}>
-          <PixelIcon name="chevron-left" size={24} color={RETRO.paper} />
-        </Pressable>
-        <Text style={styles.headerTitle}>Confirm observation</Text>
-        <View style={styles.backButton} />
-      </View>
+    <View style={StyleSheet.absoluteFill}>
+      {/* Dimmed backdrop: the first shot (the live camera is unmounted while the
+       * sheet is open, as its native surface can bleed through overlays). */}
+      {photoUris[0] ? (
+        <Image source={photoUris[0]} style={StyleSheet.absoluteFill} contentFit="cover" />
+      ) : null}
+      <Pressable
+        style={[StyleSheet.absoluteFill, { backgroundColor: withAlpha(colors.ink, 0.7) }]}
+        onPress={onBack}
+        accessibilityRole="button"
+        accessibilityLabel="Close and return to camera"
+      />
 
-      <ScrollView
-        contentContainerStyle={styles.scroll}
-        showsVerticalScrollIndicator={false}
+      <View
+        accessibilityViewIsModal
+        accessibilityLabel="Check observation details"
+        style={[s.sheet, { paddingBottom: 16 }]}
       >
+        <View style={s.grabber} />
         <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.photoStrip}
+          contentContainerStyle={{ gap: 14 }}
+          showsVerticalScrollIndicator={false}
+          bounces={false}
         >
-          {photoUris.map((uri) => (
-            <Image key={uri} source={{ uri }} style={styles.photo} />
-          ))}
-        </ScrollView>
-
-        {/* Time */}
-        <View style={styles.section}>
-          <View style={styles.sectionHeader}>
-            <View style={styles.sectionTitleRow}>
-              <PixelIcon name="clock" size={24} color={RETRO.yellow} />
-              <Text style={styles.sectionTitle}>Time</Text>
-            </View>
-            <Switch
-              value={timeEnabled}
-              onValueChange={setTimeEnabled}
-              trackColor={{ false: "#1d2940", true: "#5a86d4" }}
-              thumbColor="#e6edf7"
-            />
-          </View>
-          {timeEnabled ? (
-            <>
-              <Pressable style={styles.valueRow} onPress={editTime}>
-                <Text style={styles.value}>{formatDateTime(time)}</Text>
-                <View style={styles.sourceChip}>
-                  <Text style={styles.sourceChipText}>
-                    {TIME_SOURCE_LABEL[timeSource]}
-                  </Text>
+          <View style={s.headRow}>
+            <View style={{ flexDirection: "row" }}>
+              {photoUris.slice(0, 4).map((uri, i) => (
+                <View key={uri} style={[s.thumb, i > 0 && { marginLeft: -12 }]}>
+                  <Image source={uri} style={{ flex: 1 }} contentFit="cover" />
                 </View>
-              </Pressable>
-              <View style={styles.actionRow}>
-                <Pressable style={styles.action} onPress={editTime}>
-                  <RetroSvgIcon name="edit" size={12} color="#9fb0cc" />
-                  <Text style={styles.actionText}>Edit</Text>
-                </Pressable>
-                {timeSource !== "now" ? (
-                  <Pressable style={styles.action} onPress={useNow}>
-                    <PixelIcon name="reload" size={12} color="#9fb0cc" />
-                    <Text style={styles.actionText}>Use now</Text>
-                  </Pressable>
-                ) : null}
+              ))}
+            </View>
+            <View style={{ flex: 1, gap: 3 }}>
+              <Text accessibilityRole="header" style={s.title}>
+                CHECK DETAILS
+              </Text>
+              <Text style={s.note}>{missingNote}</Text>
+            </View>
+          </View>
+
+          {/* TIME */}
+          <View style={s.card}>
+            <View style={s.cardHead}>
+              <Text style={s.cardLabel}>TIME</Text>
+              <View style={s.sourceTag}>
+                <Text
+                  style={[
+                    s.sourceTagText,
+                    { color: !timeEnabled ? colors.muted : timeSource === "photo" ? colors.green : colors.muted },
+                  ]}
+                >
+                  {timeEnabled ? TIME_SOURCE_LABEL[timeSource] : "not used"}
+                </Text>
               </View>
-              {iosPickerOpen && Platform.OS === "ios" ? (
-                <DateTimePicker
-                  value={new Date(time)}
-                  mode="datetime"
-                  display="spinner"
-                  themeVariant="dark"
-                  onChange={(_e, date) => date && setCustomTime(date)}
+              <View style={{ flex: 1 }} />
+              <LinkButton
+                label={timeEnabled ? "Don't use" : "Use"}
+                onPress={() => setTimeEnabled((v) => !v)}
+                a11y={timeEnabled ? "Don't use a capture time" : "Use a capture time"}
+                colors={colors}
+              />
+              <LinkButton label="Edit" onPress={editTime} a11y="Edit capture time" colors={colors} />
+            </View>
+            <Text style={[s.value, !timeEnabled && { color: colors.muted, textDecorationLine: "line-through" }]}>
+              {formatDateTime(time)}
+            </Text>
+            {iosPickerOpen && Platform.OS === "ios" ? (
+              <DateTimePicker
+                value={new Date(time)}
+                mode="datetime"
+                display="spinner"
+                themeVariant="dark"
+                onChange={(_e, date) => date && setCustomTime(date)}
+              />
+            ) : null}
+          </View>
+
+          {/* LOCATION */}
+          <View style={[s.card, locationMissing && { borderColor: colors.yellow }]}>
+            <View style={s.cardHead}>
+              <Text style={s.cardLabel}>LOCATION</Text>
+              <View style={s.sourceTag}>
+                <Text
+                  style={[
+                    s.sourceTagText,
+                    {
+                      color: !locationEnabled
+                        ? colors.muted
+                        : location
+                          ? colors.green
+                          : colors.yellow,
+                    },
+                  ]}
+                >
+                  {!locationEnabled
+                    ? "not used"
+                    : location && locationSource
+                      ? LOCATION_SOURCE_LABEL[locationSource]
+                      : "! missing"}
+                </Text>
+              </View>
+              <View style={{ flex: 1 }} />
+              {location || !locationEnabled ? (
+                <LinkButton
+                  label={locationEnabled ? "Don't use" : "Use"}
+                  onPress={() => setLocationEnabled((v) => !v)}
+                  a11y={locationEnabled ? "Don't use a location" : "Use a location"}
+                  colors={colors}
                 />
               ) : null}
-            </>
-          ) : (
-            <Text style={styles.disabledHint}>
-              No time will be saved for this observation.
-            </Text>
-          )}
-        </View>
-
-        {/* Location */}
-        <View style={styles.section}>
-          <View style={styles.sectionHeader}>
-            <View style={styles.sectionTitleRow}>
-              <PixelIcon name="map-pin" size={24} color={RETRO.yellow} />
-              <Text style={styles.sectionTitle}>Location</Text>
             </View>
-            <Switch
-              value={locationEnabled}
-              onValueChange={(v) => {
-                setLocationEnabled(v);
-                if (!v) return;
-                if (!location) void useCurrentLocation();
-              }}
-              trackColor={{ false: "#1d2940", true: "#5a86d4" }}
-              thumbColor="#e6edf7"
+            {location ? (
+              <Text
+                style={[
+                  s.value,
+                  !locationEnabled && { color: colors.muted, textDecorationLine: "line-through" },
+                ]}
+              >
+                {formatCoords(location.latitude, location.longitude)}
+              </Text>
+            ) : null}
+            <View style={s.locButtons}>
+              <Pressable
+                style={({ pressed }) => [s.locButton, pressed && { opacity: 0.7 }]}
+                onPress={useCurrentLocation}
+                disabled={locating}
+                accessibilityRole="button"
+                accessibilityLabel="Use current location"
+              >
+                {locating ? (
+                  <ActivityIndicator size="small" color={colors.white} />
+                ) : (
+                  <Text style={s.locButtonText}>Use current</Text>
+                )}
+              </Pressable>
+              <Pressable
+                style={({ pressed }) => [s.locButton, pressed && { opacity: 0.7 }]}
+                onPress={() => setMapVisible(true)}
+                accessibilityRole="button"
+                accessibilityLabel="Pick location on map"
+              >
+                <Text style={s.locButtonText}>Pick on map</Text>
+              </Pressable>
+            </View>
+          </View>
+
+          <Text style={s.note}>
+            Time and place let Sky Sight look up the weather when you took the
+            shot, which sharpens the ID. You can skip it.
+          </Text>
+
+          <View style={{ flexDirection: "row", gap: 10 }}>
+            <OutlineButton
+              label="Skip"
+              onPress={onSkip}
+              style={{ width: 110 }}
+              accessibilityLabel="Skip and analyze with the details found in the photos"
+            />
+            <PixelButton
+              label={`Analyze ${n} photo${n === 1 ? "" : "s"}`}
+              onPress={handleConfirm}
+              style={{ flex: 1 }}
             />
           </View>
-          {locationEnabled ? (
-            <>
-              {location ? (
-                <View style={styles.valueRow}>
-                  <Text style={styles.value}>
-                    {formatCoords(location.latitude, location.longitude)}
-                  </Text>
-                  {locationSource ? (
-                    <View style={styles.sourceChip}>
-                      <Text style={styles.sourceChipText}>
-                        {LOCATION_SOURCE_LABEL[locationSource]}
-                      </Text>
-                    </View>
-                  ) : null}
-                </View>
-              ) : (
-                <Text style={styles.disabledHint}>
-                  Use your current location or pick a spot on the map.
-                </Text>
-              )}
-              <View style={styles.actionRow}>
-                <Pressable
-                  style={styles.action}
-                  onPress={useCurrentLocation}
-                  disabled={locating}
-                >
-                  {locating ? (
-                    <ActivityIndicator size="small" color="#9fb0cc" />
-                  ) : (
-                    <PixelIcon name="target" size={12} color="#9fb0cc" />
-                  )}
-                  <Text style={styles.actionText}>Current</Text>
-                </Pressable>
-                <Pressable style={styles.action} onPress={() => setMapVisible(true)}>
-                  <RetroSvgIcon name="map" size={12} color="#9fb0cc" />
-                  <Text style={styles.actionText}>Pick on map</Text>
-                </Pressable>
-              </View>
-            </>
-          ) : (
-            <Text style={styles.disabledHint}>
-              No location will be saved for this observation.
-            </Text>
-          )}
-        </View>
-      </ScrollView>
-
-      <View style={[styles.footer, { paddingBottom: insets.bottom + 12 }]}>
-        <Pressable
-          style={({ pressed }) => [styles.confirmButton, pressed && styles.pressed]}
-          onPress={handleConfirm}
-        >
-          <Text style={styles.confirmText}>Confirm &amp; analyze</Text>
-        </Pressable>
+        </ScrollView>
       </View>
 
       <MapPickerModal
@@ -322,87 +337,96 @@ export function ConfirmObservationPanel({
   );
 }
 
-const createStyles = () => StyleSheet.create({
-  overlay: {
-    ...StyleSheet.absoluteFill,
-    backgroundColor: RETRO.background,
-  },
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-  },
-  backButton: { width: 32, alignItems: "flex-start" },
-  headerTitle: { ...headingFont, color: RETRO.paper, fontSize: 15, fontWeight: "900", textTransform: "uppercase" },
-  scroll: { paddingHorizontal: 20, paddingBottom: 16 },
-  photoStrip: { gap: 8, paddingVertical: 8 },
-  photo: {
-    width: 84,
-    height: 84,
-    borderRadius: 2,
-    borderWidth: 3,
-    borderColor: RETRO.ink,
-    backgroundColor: RETRO.panel,
-  },
-  section: {
-    ...pixelPanel,
-    backgroundColor: RETRO.panel,
-    padding: 16,
-    marginTop: 16,
-  },
-  sectionHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-  },
-  sectionTitleRow: { flexDirection: "row", alignItems: "center", gap: 8 },
-  sectionTitle: { ...headingFont, color: RETRO.paper, fontSize: 14, fontWeight: "900", textTransform: "uppercase" },
-  valueRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    marginTop: 14,
-  },
-  value: { ...pixelFont, color: RETRO.paper, fontSize: 14, fontWeight: "900", flexShrink: 1 },
-  sourceChip: {
-    backgroundColor: RETRO.panelLight,
-    borderRadius: 1,
-    borderWidth: 2,
-    borderColor: RETRO.ink,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    marginLeft: 8,
-  },
-  sourceChipText: {
-    ...pixelFont,
-    color: RETRO.paper,
-    fontSize: 11,
-    fontWeight: "600",
-    textTransform: "uppercase",
-  },
-  actionRow: { flexDirection: "row", gap: 18, marginTop: 14 },
-  action: { flexDirection: "row", alignItems: "center", gap: 6 },
-  actionText: { ...pixelFont, color: RETRO.sky, fontSize: 13, fontWeight: "700" },
-  disabledHint: { ...pixelFont, color: RETRO.muted, fontSize: 13, marginTop: 12, lineHeight: 18 },
-  footer: {
-    paddingHorizontal: 20,
-    paddingTop: 12,
-    borderTopWidth: 3,
-    borderColor: RETRO.ink,
-  },
-  confirmButton: {
-    ...pixelButton,
-    backgroundColor: RETRO.yellow,
-    paddingVertical: 15,
-    alignItems: "center",
-  },
-  confirmText: { ...pixelFont, color: RETRO.ink, fontWeight: "900", fontSize: 13, textTransform: "uppercase" },
-  pressed: {
-    transform: [{ translateX: 2 }, { translateY: 2 }],
-    shadowOffset: { width: 1, height: 1 },
-  },
-});
+function LinkButton({
+  label,
+  onPress,
+  a11y,
+  colors,
+}: {
+  label: string;
+  onPress: () => void;
+  a11y: string;
+  colors: RetroPalette;
+}) {
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={a11y}
+      hitSlop={6}
+      style={({ pressed }) => ({
+        minHeight: 44,
+        minWidth: 44,
+        paddingHorizontal: 4,
+        alignItems: "center",
+        justifyContent: "center",
+        opacity: pressed ? 0.6 : 1,
+      })}
+    >
+      <Text style={{ fontSize: 13, color: colors.sky }}>{label}</Text>
+    </Pressable>
+  );
+}
 
-let styles = createStyles();
+const createStyles = (c: RetroPalette) =>
+  StyleSheet.create({
+    sheet: {
+      position: "absolute",
+      left: 0,
+      right: 0,
+      bottom: 0,
+      maxHeight: "88%",
+      paddingTop: 10,
+      paddingHorizontal: 16,
+      backgroundColor: c.background,
+      borderTopWidth: 3,
+      borderColor: c.ink,
+      gap: 10,
+    },
+    grabber: { alignSelf: "center", width: 40, height: 4, backgroundColor: c.panelLight },
+    headRow: { flexDirection: "row", alignItems: "center", gap: 12 },
+    thumb: {
+      width: 44,
+      height: 44,
+      borderWidth: 3,
+      borderColor: c.ink,
+      overflow: "hidden",
+      backgroundColor: c.panel,
+    },
+    title: {
+      fontFamily: headingFont.fontFamily,
+      fontSize: 15,
+      letterSpacing: 2,
+      color: c.paper,
+    },
+    note: { fontSize: 12, lineHeight: 17, color: c.muted },
+    card: {
+      padding: 12,
+      paddingTop: 4,
+      backgroundColor: c.panel,
+      borderWidth: 3,
+      borderColor: c.ink,
+      gap: 6,
+    },
+    cardHead: { flexDirection: "row", alignItems: "center", gap: 8 },
+    cardLabel: {
+      fontFamily: headingFont.fontFamily,
+      fontSize: 11,
+      letterSpacing: 1,
+      color: c.muted,
+    },
+    sourceTag: { paddingHorizontal: 6, paddingVertical: 1, backgroundColor: c.ink },
+    sourceTagText: { fontSize: 11 },
+    value: { fontSize: 16, fontWeight: "700", color: c.white },
+    locButtons: { flexDirection: "row", gap: 8, marginTop: 4 },
+    locButton: {
+      flex: 1,
+      height: 44,
+      alignItems: "center",
+      justifyContent: "center",
+      backgroundColor: c.background,
+      borderWidth: 3,
+      borderColor: c.ink,
+    },
+    locButtonText: { fontSize: 13, fontWeight: "700", color: c.white },
+  });

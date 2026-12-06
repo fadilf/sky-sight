@@ -3,8 +3,21 @@ import { StubWeatherProvider } from "./stub";
 import type { WeatherProvider } from "./types";
 
 export * from "./types";
-export { getLatestRadar, type RadarOverlay } from "./radar";
-export { predictClouds, type CloudPrediction, type Likelihood } from "./predict";
+export {
+  getLatestRadar,
+  getRadarFrames,
+  type RadarFrameTile,
+  type RadarOverlay,
+  type RadarTimeline,
+} from "./radar";
+export {
+  formatClockHour,
+  formatPredictionWindow,
+  predictClouds,
+  type CloudPrediction,
+  type Likelihood,
+  type PredictionRun,
+} from "./predict";
 
 /**
  * Single place to swap weather providers — mirrors src/classification/index.ts.

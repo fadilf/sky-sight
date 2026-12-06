@@ -2,45 +2,97 @@ import { useFocusEffect } from "@react-navigation/native";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import * as DocumentPicker from "expo-document-picker";
 import { Directory } from "expo-file-system";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import {
   Alert,
-  FlatList,
   Pressable,
+  SectionList,
   StyleSheet,
+  TextInput,
+  useWindowDimensions,
   View,
 } from "react-native";
 import { Text } from "../components/RetroText";
-import { DexThumbnailImage } from "../components/DexThumbnailImage";
 import { PixelIcon } from "../components/PixelIcon";
-import { SkySightLogo } from "../components/SkySightLogo";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import {
+  PixelButton,
+  PixelPanel,
+  ScreenHeader,
+} from "../components/pixel";
+import { DexHeaderButton } from "../components/dex/DexHeaderButton";
+import { DexLogTile } from "../components/dex/DexLogTile";
+import {
+  ExpandingOverlay,
+  useReduceMotion,
+  type Frame,
+} from "../components/ExpandingOverlay";
+import { SightingDetailView } from "./SightingDetailScreen";
+import {
+  BAND_FILTERS,
+  buildEntries,
+  filterEntries,
+  groupByDay,
+  pluralSightings,
+  type BandFilter,
+  type LogEntry,
+  type LogSection,
+} from "../components/dex/dexLog";
 import type { DexStackParamList } from "../navigation/types";
-import { formatObservation } from "../taxonomy";
-import { getSightings, type Sighting } from "../storage/collection";
+import {
+  getSightings,
+  getStats,
+  type CollectionStats,
+  type Sighting,
+} from "../storage/collection";
 import { createBackup, restoreBackup } from "../storage/backup";
 import {
   ensureBackupNotificationsEnabled,
   notifyBackupComplete,
 } from "../notifications";
-import { formatRelativeTime } from "../utils/time";
-import { COLOR_SCHEMES, headingFont, pixelButton, pixelFont, pixelPanel, RETRO, type ColorSchemeId } from "../theme/retro";
-import { useAppTheme, usePaletteStyleRefresh } from "../theme/ThemeProvider";
+import { COLOR_SCHEMES, headingFont, pixelFont, type ColorSchemeId } from "../theme/retro";
+import { useAppTheme } from "../theme/ThemeProvider";
 
 type Props = NativeStackScreenProps<DexStackParamList, "DexGallery">;
+
+const COLUMNS = 3;
+const PAGE_PADDING = 16;
+const COLUMN_GAP = 8;
+const ROW_GAP = 12;
 
 const isPickerCancellation = (error: unknown): boolean =>
   error instanceof Error && /cancel/i.test(error.message);
 
+type OpenMenu = "none" | "filter" | "collection";
+
 export function DexGalleryScreen({ navigation }: Props) {
-  const insets = useSafeAreaInsets();
-  usePaletteStyleRefresh(() => { styles = createStyles(); });
   const { colorScheme, colors, setColorScheme } = useAppTheme();
+  const { width } = useWindowDimensions();
   const [sightings, setSightings] = useState<Sighting[]>([]);
+  const [stats, setStats] = useState<CollectionStats | null>(null);
   const [loaded, setLoaded] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [importing, setImporting] = useState(false);
-  const [menuOpen, setMenuOpen] = useState(false);
+  const [openMenu, setOpenMenu] = useState<OpenMenu>("none");
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const [band, setBand] = useState<BandFilter>("all");
+  const [headerHeight, setHeaderHeight] = useState(0);
+  // Observation opened in place: the tapped tile grows into the detail page.
+  const [opened, setOpened] = useState<{ id: string; from: Frame } | null>(null);
+  const [closing, setClosing] = useState(false);
+  const [size, setSize] = useState<{ w: number; h: number } | null>(null);
+  const containerRef = useRef<View>(null);
+  const tileViews = useRef(new Map<string, View>());
+  const reduceMotion = useReduceMotion();
+
+  const toggleMenu = (menu: Exclude<OpenMenu, "none">) =>
+    setOpenMenu((open) => (open === menu ? "none" : menu));
+
+  const reload = useCallback(async () => {
+    const [rows, nextStats] = await Promise.all([getSightings(), getStats()]);
+    setSightings(rows);
+    setStats(nextStats);
+  }, []);
 
   const onExport = useCallback(async () => {
     if (exporting) return;
@@ -107,8 +159,7 @@ export function DexGalleryScreen({ navigation }: Props) {
             setImporting(true);
             try {
               const result = await restoreBackup(uri);
-              const rows = await getSightings();
-              setSightings(rows);
+              await reload();
               Alert.alert(
                 "Collection restored",
                 `${result.sightingCount} sightings, ${result.photoCount} photos.`
@@ -125,15 +176,18 @@ export function DexGalleryScreen({ navigation }: Props) {
         },
       ]
     );
-  }, [importing]);
+  }, [importing, reload]);
 
   useFocusEffect(
     useCallback(() => {
       let active = true;
       (async () => {
         try {
-          const rows = await getSightings();
-          if (active) setSightings(rows);
+          const [rows, nextStats] = await Promise.all([getSightings(), getStats()]);
+          if (active) {
+            setSightings(rows);
+            setStats(nextStats);
+          }
         } catch (e) {
           if (__DEV__) console.warn("[gallery] Failed to load sightings:", e);
         } finally {
@@ -146,496 +200,479 @@ export function DexGalleryScreen({ navigation }: Props) {
     }, [])
   );
 
-  const hero = sightings[0];
-  const sections = useMemo(
-    () => buildMasonrySections(sightings.slice(1)),
-    [sightings]
+  // Names, badges and first-catch (NEW) flags: computed once per load.
+  const entries = useMemo(() => buildEntries(sightings), [sightings]);
+  const visible = useMemo(
+    () => filterEntries(entries, searchOpen ? query : "", band),
+    [entries, searchOpen, query, band]
+  );
+  const sections = useMemo(() => groupByDay(visible, COLUMNS), [visible]);
+
+  const tileSize = Math.floor(
+    (width - PAGE_PADDING * 2 - COLUMN_GAP * (COLUMNS - 1)) / COLUMNS
+  );
+  const registerTile = useCallback((id: string, view: View | null) => {
+    if (view) tileViews.current.set(id, view);
+    else tileViews.current.delete(id);
+  }, []);
+
+  const openSighting = useCallback(
+    (id: string) => {
+      if (opened) return;
+      const tile = tileViews.current.get(id);
+      const container = containerRef.current;
+      // Without a measured screen or tile, fall back to the regular push.
+      if (!size || !tile || !container) {
+        navigation.navigate("SightingDetail", { sightingId: id });
+        return;
+      }
+      setOpenMenu("none");
+      container.measureInWindow((cx, cy) => {
+        tile.measureInWindow((x, y, w, h) => {
+          setClosing(false);
+          setOpened({
+            id,
+            from:
+              w > 0 && h > 0
+                ? { x: x - cx, y: y - cy, w, h }
+                : { x: 0, y: 0, w: size.w, h: size.h },
+          });
+        });
+      });
+    },
+    [opened, size, navigation]
+  );
+
+  const requestClose = useCallback(() => setClosing(true), []);
+  const onOverlayClosed = useCallback(() => {
+    setOpened(null);
+    setClosing(false);
+  }, []);
+  const onDeleted = useCallback(() => {
+    // The tile is gone, so skip the shrink and just refresh the log.
+    setOpened(null);
+    setClosing(false);
+    void reload();
+  }, [reload]);
+
+  const total = sightings.length;
+  const filtering = band !== "all" || (searchOpen && query.trim().length > 0);
+  const subtitle = filtering
+    ? `${visible.length} of ${pluralSightings(total)}`
+    : pluralSightings(total);
+
+  const clearFilters = () => {
+    setBand("all");
+    setQuery("");
+    setSearchOpen(false);
+  };
+
+  const renderRow = useCallback(
+    ({ item }: { item: LogEntry[] }) => (
+      <View style={styles.row}>
+        {item.map((entry) => (
+          <DexLogTile
+            key={entry.sighting.id}
+            entry={entry}
+            size={tileSize}
+            onPress={openSighting}
+            register={registerTile}
+          />
+        ))}
+      </View>
+    ),
+    [tileSize, openSighting, registerTile]
+  );
+
+  const renderSectionHeader = useCallback(
+    ({ section }: { section: LogSection }) => (
+      <View accessibilityRole="header" style={styles.sectionHeader}>
+        <Text style={[styles.sectionLabel, { color: colors.yellow }]}>
+          {section.label}
+        </Text>
+        <Text style={[styles.sectionCount, { color: colors.muted }]}>
+          {pluralSightings(section.count)}
+        </Text>
+        <View style={[styles.dashedRule, { borderColor: colors.panelLight }]} />
+      </View>
+    ),
+    [colors]
   );
 
   return (
-    <View style={[styles.container, { backgroundColor: colors.background }]}>
-      {menuOpen ? (
-        <Pressable
-          accessibilityLabel="Close collection menu"
-          style={styles.menuScrim}
-          onPress={() => setMenuOpen(false)}
-        />
-      ) : null}
-      <View style={[styles.header, { paddingTop: insets.top + 12 }]}>
-        <View>
-          <View style={styles.titleRow}>
-            <SkySightLogo size={34} showBackground={false} />
-            <Text style={[styles.title, { color: colors.paper }]}>SKY SIGHT</Text>
-          </View>
-          <Text style={[styles.subtitle, { color: colors.muted }]}>CLOUDDEX // FIELD UNIT</Text>
-        </View>
-        <View style={styles.headerActions}>
-          <Pressable
-            onPress={() => setMenuOpen((open) => !open)}
-            accessibilityLabel="Open collection menu"
-            accessibilityRole="button"
-            accessibilityState={{ expanded: menuOpen }}
-            style={({ pressed }) => [
-              styles.iconButton,
-              pressed && styles.pressed,
-            ]}
-          >
-            <PixelIcon name="more-horizontal" size={24} color={colors.paper} />
-          </Pressable>
-          {menuOpen ? (
-            <View style={[styles.overflowMenu, { backgroundColor: colors.panel, borderColor: colors.ink, shadowColor: colors.ink }]}>
-              <View style={styles.schemeSection}>
-                <Text style={[styles.schemeTitle, { color: colors.muted }]}>COLOR SCHEME</Text>
-                {(Object.keys(COLOR_SCHEMES) as ColorSchemeId[]).map((scheme) => {
-                  const option = COLOR_SCHEMES[scheme];
-                  const selected = scheme === colorScheme;
-                  return (
-                    <Pressable
-                      key={scheme}
-                      accessibilityRole="radio"
-                      accessibilityState={{ selected }}
-                      onPress={() => setColorScheme(scheme)}
-                      style={({ pressed }) => [
-                        styles.schemeOption,
-                        selected && { backgroundColor: colors.panelLight },
-                        pressed && styles.menuItemPressed,
-                      ]}
-                    >
-                      <View style={styles.swatches}>
-                        {[option.colors.background, option.colors.panel, option.colors.yellow].map((color) => (
-                          <View key={color} style={[styles.swatch, { backgroundColor: color, borderColor: option.colors.ink }]} />
-                        ))}
-                      </View>
-                      <Text style={[styles.schemeName, { color: selected ? colors.yellow : colors.paper }]}>
-                        {option.name.toUpperCase()}{selected ? "  ✓" : ""}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
-              <View style={[styles.menuDivider, { backgroundColor: colors.ink }]} />
-              <Pressable
-                disabled={exporting}
-                style={({ pressed }) => [
-                  styles.menuItem,
-                  pressed && styles.menuItemPressed,
-                ]}
+    <View
+      ref={containerRef}
+      collapsable={false}
+      onLayout={(e) =>
+        setSize({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })
+      }
+      style={[styles.container, { backgroundColor: colors.background }]}
+    >
+      <View onLayout={(e) => setHeaderHeight(e.nativeEvent.layout.height)}>
+        <ScreenHeader
+          title="FIELD LOG"
+          subtitle={subtitle}
+          right={
+            <>
+              <DexHeaderButton
+                icon="search"
+                label={searchOpen ? "Close search" : "Search sightings"}
+                active={searchOpen}
+                expanded={searchOpen}
                 onPress={() => {
-                  setMenuOpen(false);
-                  void onExport();
+                  setOpenMenu("none");
+                  if (searchOpen) setQuery("");
+                  setSearchOpen((open) => !open);
                 }}
-              >
-                <Text style={[styles.menuItemText, { color: colors.paper }]}>
-                  {exporting ? "EXPORTING..." : "EXPORT BACKUP"}
-                </Text>
-              </Pressable>
-              <View style={[styles.menuDivider, { backgroundColor: colors.ink }]} />
-              <Pressable
-                disabled={importing}
-                style={({ pressed }) => [
-                  styles.menuItem,
-                  pressed && styles.menuItemPressed,
-                ]}
-                onPress={() => {
-                  setMenuOpen(false);
-                  void onImport();
-                }}
-              >
-                <Text style={[styles.menuItemText, styles.restoreText, { color: colors.yellow }]}>
-                  {importing ? "RESTORING..." : "RESTORE BACKUP"}
-                </Text>
-              </Pressable>
+              />
+              <DexHeaderButton
+                icon="filter"
+                label="Filter by altitude"
+                active={band !== "all"}
+                expanded={openMenu === "filter"}
+                onPress={() => toggleMenu("filter")}
+              />
+              <DexHeaderButton
+                icon="more-vertical"
+                label="Collection menu"
+                expanded={openMenu === "collection"}
+                onPress={() => toggleMenu("collection")}
+              />
+            </>
+          }
+        >
+          {searchOpen ? (
+            <View
+              style={[
+                styles.searchRow,
+                { backgroundColor: colors.panel, borderColor: colors.ink },
+              ]}
+            >
+              <PixelIcon name="search" size={16} color={colors.muted} />
+              <TextInput
+                autoFocus
+                value={query}
+                onChangeText={setQuery}
+                placeholder="Search sightings"
+                placeholderTextColor={colors.muted}
+                selectionColor={colors.yellow}
+                returnKeyType="search"
+                autoCorrect={false}
+                autoCapitalize="none"
+                accessibilityLabel="Search sightings by name"
+                style={[styles.searchInput, { color: colors.paper }]}
+              />
+              {query ? (
+                <DexHeaderButton
+                  icon="close"
+                  label="Clear search"
+                  onPress={() => setQuery("")}
+                />
+              ) : null}
             </View>
           ) : null}
-        </View>
+        </ScreenHeader>
       </View>
 
-      {loaded && sightings.length === 0 ? (
-        <View style={styles.empty}>
-          <PixelIcon name="cloud" size={48} color="#3a4a66" />
-          <Text style={styles.emptyTitle}>DEX DATA EMPTY</Text>
-          <Text style={styles.emptyBody}>
+      {loaded && total === 0 ? (
+        <PixelPanel style={styles.empty}>
+          <PixelIcon name="cloud" size={48} color={colors.muted} />
+          <Text style={[styles.emptyTitle, { color: colors.paper }]}>DEX DATA EMPTY</Text>
+          <Text style={[styles.emptyBody, { color: colors.muted }]}>
             Head to the Camera tab to capture and identify your first cloud.
           </Text>
+        </PixelPanel>
+      ) : loaded && visible.length === 0 ? (
+        <View style={styles.noMatches}>
+          <Text style={[styles.emptyTitle, { color: colors.paper }]}>NO MATCHES</Text>
+          <Text style={[styles.emptyBody, { color: colors.muted }]}>
+            No sightings match this search or filter.
+          </Text>
+          <PixelButton label="Clear filters" variant="ghost" onPress={clearFilters} />
         </View>
       ) : (
-        <FlatList
-          data={sections}
-          renderItem={({ item }) => (
-            <MasonrySectionRow
-              section={item}
-              onPressItem={(id) =>
-                navigation.navigate("SightingDetail", { sightingId: id })
-              }
-            />
-          )}
-          keyExtractor={(section) => section.key}
-          ListHeaderComponent={
-            hero ? (
-              <HeroCard
-                sighting={hero}
-                onPress={() =>
-                  navigation.navigate("SightingDetail", { sightingId: hero.id })
-                }
-              />
-            ) : null
-          }
+        <SectionList
+          sections={sections}
+          keyExtractor={(row) => row[0].sighting.id}
+          renderItem={renderRow}
+          renderSectionHeader={renderSectionHeader}
+          stickySectionHeadersEnabled={false}
           contentContainerStyle={styles.scroll}
           showsVerticalScrollIndicator={false}
-          initialNumToRender={2}
-          maxToRenderPerBatch={2}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
+          // Each row mounts three DexThumbnailImages (posterized on mount), so
+          // keep the render window small for large collections.
+          initialNumToRender={4}
+          maxToRenderPerBatch={3}
           updateCellsBatchingPeriod={50}
           windowSize={5}
           removeClippedSubviews
         />
       )}
-    </View>
-  );
-}
 
-function HeroCard({
-  sighting,
-  onPress,
-}: {
-  sighting: Sighting;
-  onPress: () => void;
-}) {
-  return (
-    <Pressable
-      style={({ pressed }) => [
-        styles.card,
-        styles.heroCard,
-        pressed && styles.pressed,
-      ]}
-      onPress={onPress}
-    >
-      <Thumbnail uri={sighting.photoUri} style={styles.fill} />
-      <Pills sighting={sighting} />
-    </Pressable>
-  );
-}
+      {openMenu !== "none" ? (
+        <Pressable
+          accessibilityLabel="Close menu"
+          style={styles.menuScrim}
+          onPress={() => setOpenMenu("none")}
+        />
+      ) : null}
 
-// Repeating bento layout: a tall card spanning two short-card rows, then a
-// full-width card.
-type GridVariant = "tall" | "short" | "wide";
-
-function GridCard({
-  sighting,
-  variant,
-  onPress,
-}: {
-  sighting: Sighting;
-  variant: GridVariant;
-  onPress: () => void;
-}) {
-  return (
-    <Pressable
-      style={({ pressed }) => [styles.card, styles[variant], pressed && styles.pressed]}
-      onPress={onPress}
-    >
-      <Thumbnail uri={sighting.photoUri} style={styles.fill} />
-      <Pills sighting={sighting} />
-    </Pressable>
-  );
-}
-
-interface GridTile {
-  sighting: Sighting;
-  variant: GridVariant;
-}
-
-interface MasonryColumns {
-  left: GridTile[];
-  right: GridTile[];
-}
-
-type MasonrySection =
-  | { type: "tiles"; key: string; columns: MasonryColumns }
-  | { type: "wide"; key: string; tile: GridTile };
-
-/**
- * Returns a stable pseudo-random value for a sighting. Stable variation makes
- * the bento grid feel organic without tiles moving whenever the screen reloads.
- */
-function layoutRandom(seed: string): number {
-  let hash = 2166136261;
-  for (let i = 0; i < seed.length; i += 1) {
-    hash ^= seed.charCodeAt(i);
-    hash = Math.imul(hash, 16777619);
-  }
-  return (hash >>> 0) / 0x1_0000_0000;
-}
-
-/**
- * Builds deliberately balanced masonry sections. Each sequence has two tall,
- * four short, and one wide tile; because one tall tile occupies exactly the
- * height of two short tiles including spacing, both columns meet before wide.
- */
-function buildMasonrySections(items: Sighting[]): MasonrySection[] {
-  const patterns: GridVariant[][] = [
-    ["tall", "short", "tall", "short", "short", "short", "wide"],
-    ["short", "tall", "short", "tall", "short", "short", "wide"],
-    ["tall", "short", "short", "tall", "short", "short", "wide"],
-  ];
-  const sections: MasonrySection[] = [];
-  let index = 0;
-
-  while (index < items.length) {
-    const pattern = patterns[
-      Math.floor(layoutRandom(`${items[index].id}:pattern`) * patterns.length)
-    ];
-    const columns: MasonryColumns = { left: [], right: [] };
-    const heights = { left: 0, right: 0 };
-    let pushedTiles = false;
-
-    for (const variant of pattern) {
-      const sighting = items[index];
-      if (!sighting) break;
-      index += 1;
-
-      if (variant === "wide") {
-        sections.push({
-          type: "tiles",
-          key: columns.left[0]?.sighting.id ?? sighting.id,
-          columns,
-        });
-        pushedTiles = true;
-        sections.push({
-          type: "wide",
-          key: sighting.id,
-          tile: { sighting, variant },
-        });
-        break;
-      }
-
-      const target =
-        heights.left === heights.right
-          ? layoutRandom(`${sighting.id}:column`) < 0.5
-            ? "left"
-            : "right"
-          : heights.left < heights.right
-            ? "left"
-            : "right";
-      columns[target].push({ sighting, variant });
-      heights[target] += variant === "tall" ? 312 : 156;
-    }
-
-    if (!pushedTiles && (columns.left.length > 0 || columns.right.length > 0)) {
-      sections.push({
-        type: "tiles",
-        key: columns.left[0]?.sighting.id ?? columns.right[0].sighting.id,
-        columns,
-      });
-    }
-  }
-
-  return sections;
-}
-
-function MasonrySectionRow({
-  section,
-  onPressItem,
-}: {
-  section: MasonrySection;
-  onPressItem: (id: string) => void;
-}) {
-  if (section.type === "wide") {
-    return (
-      <GridCard
-        sighting={section.tile.sighting}
-        variant={section.tile.variant}
-        onPress={() => onPressItem(section.tile.sighting.id)}
-      />
-    );
-  }
-
-  return (
-    <View style={styles.masonry}>
-      {(["left", "right"] as const).map((column) => (
-        <View key={column} style={styles.masonryColumn}>
-          {section.columns[column].map(({ sighting, variant }) => (
-            <GridCard
-              key={sighting.id}
-              sighting={sighting}
-              variant={variant}
-              onPress={() => onPressItem(sighting.id)}
-            />
-          ))}
+      {openMenu === "filter" ? (
+        <View
+          style={[
+            styles.menu,
+            styles.filterMenu,
+            {
+              top: headerHeight - 6,
+              backgroundColor: colors.panel,
+              borderColor: colors.ink,
+              shadowColor: colors.ink,
+            },
+          ]}
+        >
+          <Text style={[styles.menuTitle, { color: colors.muted }]}>ALTITUDE</Text>
+          {BAND_FILTERS.map((option) => {
+            const selected = option.id === band;
+            return (
+              <Pressable
+                key={option.id}
+                accessibilityRole="radio"
+                accessibilityState={{ selected }}
+                onPress={() => {
+                  setBand(option.id);
+                  setOpenMenu("none");
+                }}
+                style={({ pressed }) => [
+                  styles.menuOption,
+                  selected && { backgroundColor: colors.panelLight },
+                  pressed && { backgroundColor: colors.panelLight },
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.menuItemText,
+                    { color: selected ? colors.yellow : colors.paper },
+                  ]}
+                >
+                  {option.label.toUpperCase()}
+                  {selected ? "  ✓" : ""}
+                </Text>
+              </Pressable>
+            );
+          })}
         </View>
-      ))}
+      ) : null}
+
+      {openMenu === "collection" ? (
+        <View
+          style={[
+            styles.menu,
+            styles.collectionMenu,
+            {
+              top: headerHeight - 6,
+              backgroundColor: colors.panel,
+              borderColor: colors.ink,
+              shadowColor: colors.ink,
+            },
+          ]}
+        >
+          <View style={styles.menuSection}>
+            <Text style={[styles.menuTitle, { color: colors.muted }]}>COLOR SCHEME</Text>
+            {(Object.keys(COLOR_SCHEMES) as ColorSchemeId[]).map((scheme) => {
+              const option = COLOR_SCHEMES[scheme];
+              const selected = scheme === colorScheme;
+              return (
+                <Pressable
+                  key={scheme}
+                  accessibilityRole="radio"
+                  accessibilityState={{ selected }}
+                  onPress={() => setColorScheme(scheme)}
+                  style={({ pressed }) => [
+                    styles.menuOption,
+                    selected && { backgroundColor: colors.panelLight },
+                    pressed && { backgroundColor: colors.panelLight },
+                  ]}
+                >
+                  <View style={styles.swatches}>
+                    {[option.colors.background, option.colors.panel, option.colors.yellow].map((color) => (
+                      <View
+                        key={color}
+                        style={[styles.swatch, { backgroundColor: color, borderColor: option.colors.ink }]}
+                      />
+                    ))}
+                  </View>
+                  <Text
+                    style={[
+                      styles.schemeName,
+                      { color: selected ? colors.yellow : colors.paper },
+                    ]}
+                  >
+                    {option.name.toUpperCase()}
+                    {selected ? "  ✓" : ""}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+          <View style={[styles.menuDivider, { backgroundColor: colors.ink }]} />
+          <Pressable
+            disabled={exporting}
+            accessibilityRole="button"
+            style={({ pressed }) => [
+              styles.menuOption,
+              pressed && { backgroundColor: colors.panelLight },
+            ]}
+            onPress={() => {
+              setOpenMenu("none");
+              void onExport();
+            }}
+          >
+            <PixelIcon name="download" size={16} color={colors.paper} />
+            <Text style={[styles.menuItemText, { color: colors.paper }]}>
+              {exporting ? "EXPORTING..." : "EXPORT BACKUP"}
+            </Text>
+          </Pressable>
+          <View style={[styles.menuDivider, { backgroundColor: colors.ink }]} />
+          <Pressable
+            disabled={importing}
+            accessibilityRole="button"
+            style={({ pressed }) => [
+              styles.menuOption,
+              pressed && { backgroundColor: colors.panelLight },
+            ]}
+            onPress={() => {
+              setOpenMenu("none");
+              void onImport();
+            }}
+          >
+            <PixelIcon name="upload" size={16} color={colors.yellow} />
+            <Text style={[styles.menuItemText, { color: colors.yellow }]}>
+              {importing ? "RESTORING..." : "RESTORE BACKUP"}
+            </Text>
+          </Pressable>
+        </View>
+      ) : null}
+
+      {opened && size ? (
+        <ExpandingOverlay
+          key={opened.id}
+          from={opened.from}
+          size={size}
+          fromColor={colors.panelLight}
+          closing={closing}
+          reduceMotion={reduceMotion}
+          onRequestClose={requestClose}
+          onClosed={onOverlayClosed}
+          accessibilityLabel="Observation"
+        >
+          <SightingDetailView
+            sightingId={opened.id}
+            onBack={requestClose}
+            onDeleted={onDeleted}
+          />
+        </ExpandingOverlay>
+      ) : null}
     </View>
   );
 }
 
-/** Bottom-of-card overlay: a cloud-type pill and a time-ago pill. */
-function Pills({ sighting }: { sighting: Sighting }) {
-  return (
-    <View style={styles.pillRow}>
-      <View style={styles.pill}>
-        <Text style={styles.pillText} numberOfLines={2}>
-          {formatObservation(sighting.observation)}
-        </Text>
-      </View>
-      <View style={styles.pill}>
-        <Text style={styles.pillText} numberOfLines={1}>
-          {formatRelativeTime(sighting.observedAt ?? sighting.createdAt)}
-        </Text>
-      </View>
-    </View>
-  );
-}
-
-function Thumbnail({
-  uri,
-  style,
-}: {
-  uri: string | null;
-  style: object;
-}) {
-  if (uri) {
-    return <DexThumbnailImage uri={uri} style={style} />;
-  }
-  return (
-    <View style={[style, styles.placeholder]}>
-      <PixelIcon name="cloud" size={24} color="#3a4a66" />
-    </View>
-  );
-}
-
-const createStyles = () => StyleSheet.create({
+const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: RETRO.background,
   },
-  header: {
-    paddingHorizontal: 20,
-    paddingBottom: 12,
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "flex-end",
-    zIndex: 3,
-  },
-  title: {
-    ...headingFont,
-    color: RETRO.paper,
-    fontSize: 25,
-    fontWeight: "900",
-    letterSpacing: 1.5,
-  },
-  titleRow: {
+  searchRow: {
+    marginTop: 10,
+    marginRight: 4,
+    minHeight: 44,
+    borderWidth: 3,
     flexDirection: "row",
     alignItems: "center",
-    gap: 9,
-  },
-  subtitle: {
-    ...pixelFont,
-    color: RETRO.muted,
-    fontSize: 10,
-    fontWeight: "700",
-    letterSpacing: 1.2,
-    marginTop: 4,
-  },
-  headerActions: {
-    flexDirection: "row",
-    alignItems: "center",
+    paddingLeft: 10,
     gap: 8,
-    position: "relative",
   },
-  iconButton: {
-    ...pixelButton,
-    width: 38,
-    height: 38,
-    backgroundColor: RETRO.panel,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  pressed: {
-    opacity: 0.85,
-    transform: [{ translateX: 2 }, { translateY: 2 }],
+  searchInput: {
+    ...pixelFont,
+    flex: 1,
+    fontSize: 14,
+    paddingVertical: 8,
   },
   scroll: {
-    padding: 16,
+    paddingHorizontal: PAGE_PADDING,
     paddingBottom: 32,
   },
-  masonry: {
+  sectionHeader: {
     flexDirection: "row",
-    justifyContent: "space-between",
+    alignItems: "center",
+    gap: 10,
+    paddingTop: 16,
+    paddingBottom: ROW_GAP,
   },
-  masonryColumn: {
-    width: "48.5%",
+  sectionLabel: {
+    fontFamily: headingFont.fontFamily,
+    fontSize: 13,
+    letterSpacing: 2,
   },
-  card: {
-    ...pixelPanel,
-    backgroundColor: RETRO.panel,
-    overflow: "hidden",
-    marginBottom: 16,
-    justifyContent: "flex-end",
+  sectionCount: {
+    fontSize: 12,
   },
-  heroCard: {
-    width: "100%",
-    height: 240,
+  dashedRule: {
+    flex: 1,
+    height: 0,
+    borderTopWidth: 2,
+    borderStyle: "dashed",
   },
-  wide: {
-    width: "100%",
-    height: 150,
-  },
-  tall: {
-    width: "100%",
-    height: 296,
-  },
-  short: {
-    width: "100%",
-    height: 140,
-  },
-  fill: {
-    ...StyleSheet.absoluteFill,
-    backgroundColor: "#1d2940",
+  row: {
+    flexDirection: "row",
+    gap: COLUMN_GAP,
+    marginBottom: ROW_GAP,
+    alignItems: "flex-start",
   },
   menuScrim: {
     ...StyleSheet.absoluteFill,
     zIndex: 2,
   },
-  overflowMenu: {
-    ...pixelPanel,
+  menu: {
     position: "absolute",
-    right: 0,
-    top: 46,
-    width: 232,
-    backgroundColor: RETRO.panel,
-    zIndex: 4,
+    right: 12,
+    borderWidth: 3,
+    shadowOffset: { width: 4, height: 4 },
+    shadowOpacity: 1,
+    shadowRadius: 0,
+    elevation: 8,
+    zIndex: 3,
   },
-  menuItem: {
-    paddingHorizontal: 14,
-    paddingVertical: 13,
-  },
-  menuItemPressed: {
-    backgroundColor: RETRO.panelLight,
-  },
-  menuItemText: {
-    ...pixelFont,
-    color: RETRO.paper,
-    fontSize: 12,
-    fontWeight: "900",
-  },
-  schemeSection: {
+  filterMenu: {
+    width: 180,
     paddingVertical: 8,
   },
-  schemeTitle: {
-    ...pixelFont,
+  collectionMenu: {
+    width: 240,
+  },
+  menuSection: {
+    paddingVertical: 8,
+  },
+  menuTitle: {
+    fontFamily: headingFont.fontFamily,
     fontSize: 9,
-    fontWeight: "900",
     letterSpacing: 1,
     paddingHorizontal: 14,
     paddingTop: 2,
     paddingBottom: 6,
   },
-  schemeOption: {
-    minHeight: 38,
+  menuOption: {
+    minHeight: 44,
     flexDirection: "row",
     alignItems: "center",
     gap: 9,
-    paddingHorizontal: 12,
+    paddingHorizontal: 14,
     paddingVertical: 6,
+  },
+  menuItemText: {
+    fontFamily: headingFont.fontFamily,
+    fontSize: 11,
+    letterSpacing: 1,
   },
   swatches: {
     flexDirection: "row",
@@ -646,48 +683,14 @@ const createStyles = () => StyleSheet.create({
     borderWidth: 1,
   },
   schemeName: {
-    ...pixelFont,
+    fontFamily: headingFont.fontFamily,
     fontSize: 10,
-    fontWeight: "900",
     flexShrink: 1,
-  },
-  restoreText: {
-    color: RETRO.yellow,
   },
   menuDivider: {
     height: 2,
-    backgroundColor: RETRO.ink,
-  },
-  placeholder: {
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  pillRow: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    alignItems: "center",
-    gap: 6,
-    padding: 10,
-  },
-  pill: {
-    backgroundColor: "rgba(16, 24, 47, 0.88)",
-    borderWidth: 2,
-    borderColor: RETRO.paper,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 2,
-    maxWidth: "100%",
-  },
-  pillText: {
-    ...pixelFont,
-    color: RETRO.paper,
-    fontSize: 10,
-    fontWeight: "900",
-    textTransform: "capitalize",
   },
   empty: {
-    ...pixelPanel,
-    backgroundColor: RETRO.panel,
     flex: 1,
     alignItems: "center",
     justifyContent: "center",
@@ -695,20 +698,21 @@ const createStyles = () => StyleSheet.create({
     margin: 24,
     gap: 10,
   },
+  noMatches: {
+    alignItems: "center",
+    paddingHorizontal: 40,
+    paddingTop: 48,
+    gap: 12,
+  },
   emptyTitle: {
-    ...pixelFont,
-    color: RETRO.paper,
-    fontSize: 17,
-    fontWeight: "900",
+    fontFamily: headingFont.fontFamily,
+    fontSize: 16,
+    letterSpacing: 1,
     marginTop: 6,
   },
   emptyBody: {
-    ...pixelFont,
-    color: RETRO.muted,
     fontSize: 12,
     textAlign: "center",
     lineHeight: 20,
   },
 });
-
-let styles = createStyles();

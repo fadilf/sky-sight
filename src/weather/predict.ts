@@ -17,16 +17,37 @@ import type { CloudForecast, CloudForecastHour } from "./types";
 
 export type Likelihood = "likely" | "possible";
 
+export interface PredictionRun {
+  /** Start of the first forecast hour in the run. */
+  from: Date;
+  /** END of the last forecast hour in the run (exclusive), i.e. last hour + 1h. */
+  to: Date;
+  likelihood: Likelihood;
+  /** Peak 0–1 score within the run. */
+  score: number;
+}
+
 export interface CloudPrediction {
   /** Taxonomy genus id — always resolvable via getGenus. */
   genus: string;
   /** Display name from the taxonomy. */
   name: string;
+  /** Likelihood of the primary run (the strongest, earliest on ties). */
   likelihood: Likelihood;
-  /** Forecast span over which this genus is plausible. */
+  /**
+   * The primary contiguous span over which this genus is plausible: from the
+   * start of its first hour to the END of its last hour (exclusive). Always a
+   * single unbroken run — never widened across gaps. Format with
+   * `formatPredictionWindow`.
+   */
   window: { from: Date; to: Date };
-  /** Plain-language reason, taken from the peak hour. */
+  /** Plain-language reason, taken from the primary run's peak hour. */
   rationale: string;
+  /**
+   * Every contiguous run for this genus, chronological (includes the primary
+   * one). Only runs that clear the display threshold are listed.
+   */
+  runs?: PredictionRun[];
 }
 
 // Cover %: below MIN the layer is ignored; at/above STRONG it's a confident call.
@@ -145,46 +166,71 @@ const candidatesForHour = (h: CloudForecastHour): Candidate[] => {
   return out;
 };
 
-interface Agg {
+const HOUR_MS = 3_600_000;
+
+interface Run {
+  from: number; // start of first hour (ms)
+  to: number; // end of last hour (ms, exclusive)
   score: number;
   rationale: string;
-  from: number;
-  to: number;
 }
 
 export const predictClouds = (forecast: CloudForecast): CloudPrediction[] => {
-  // Collapse per-hour candidates to one entry per genus: keep the peak score (and
-  // its rationale) and widen the window to cover every hour the genus appears.
-  const agg = new Map<string, Agg>();
-  for (const h of forecast.hours) {
+  // Group per-hour candidates into CONTIGUOUS runs per genus. A genus that shows
+  // up at 8 PM and again at 11 AM next day yields two runs rather than one span
+  // stretched over the gap (which used to read backwards, e.g. "8 PM – 12 PM").
+  const hours = [...forecast.hours].sort(
+    (a, b) => a.time.getTime() - b.time.getTime()
+  );
+  const runs = new Map<string, Run[]>();
+  for (const h of hours) {
     const t = h.time.getTime();
     for (const c of candidatesForHour(h)) {
       if (c.score <= 0) continue;
-      const prev = agg.get(c.genus);
-      if (!prev) {
-        agg.set(c.genus, { score: c.score, rationale: c.rationale, from: t, to: t });
-      } else {
-        prev.from = Math.min(prev.from, t);
-        prev.to = Math.max(prev.to, t);
-        if (c.score > prev.score) {
-          prev.score = c.score;
-          prev.rationale = c.rationale;
+      const list = runs.get(c.genus) ?? [];
+      const last = list[list.length - 1];
+      // Contiguous when this hour starts where the previous run ended (allow a
+      // little slack for irregular timestamps).
+      if (last && t - last.to <= HOUR_MS / 2) {
+        last.to = t + HOUR_MS;
+        if (c.score > last.score) {
+          last.score = c.score;
+          last.rationale = c.rationale;
         }
+      } else {
+        list.push({ from: t, to: t + HOUR_MS, score: c.score, rationale: c.rationale });
       }
+      runs.set(c.genus, list);
     }
   }
 
+  const tier = (score: number): Likelihood => (score >= LIKELY ? "likely" : "possible");
   const out: CloudPrediction[] = [];
-  for (const [genus, v] of agg) {
-    if (v.score < DROP) continue;
+  for (const [genus, list] of runs) {
+    const shown = list.filter((r) => r.score >= DROP);
+    if (shown.length === 0) continue;
     const g = getGenus(genus);
     if (!g) continue; // stay within the taxonomy trust boundary
+    // Primary run: strongest likelihood tier first, then the EARLIEST run in it
+    // (a "likely" tonight beats a slightly stronger "likely" tomorrow evening).
+    const primary = shown.reduce((best, r) => {
+      const bt = tier(best.score);
+      const rt = tier(r.score);
+      if (bt !== rt) return rt === "likely" ? r : best;
+      return best; // same tier → keep the earlier one (list is chronological)
+    });
     out.push({
       genus,
       name: g.name,
-      likelihood: v.score >= LIKELY ? "likely" : "possible",
-      window: { from: new Date(v.from), to: new Date(v.to) },
-      rationale: v.rationale,
+      likelihood: tier(primary.score),
+      window: { from: new Date(primary.from), to: new Date(primary.to) },
+      rationale: primary.rationale,
+      runs: shown.map((r) => ({
+        from: new Date(r.from),
+        to: new Date(r.to),
+        likelihood: tier(r.score),
+        score: r.score,
+      })),
     });
   }
 
@@ -195,6 +241,69 @@ export const predictClouds = (forecast: CloudForecast): CloudPrediction[] => {
   };
   return out.sort((a, b) => {
     if (a.likelihood !== b.likelihood) return a.likelihood === "likely" ? -1 : 1;
-    return rarityWeight(b.genus) - rarityWeight(a.genus);
+    const byRarity = rarityWeight(b.genus) - rarityWeight(a.genus);
+    if (byRarity !== 0) return byRarity;
+    return a.window.from.getTime() - b.window.from.getTime();
   });
+};
+
+// ---------------------------------------------------------------------------
+// Window labels
+// ---------------------------------------------------------------------------
+
+const startOfDay = (d: Date): number =>
+  new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+
+/** Whole local calendar days from `now` to `d` (0 = today, 1 = tomorrow). */
+const dayOffset = (d: Date, now: Date): number =>
+  Math.round((startOfDay(d) - startOfDay(now)) / 86_400_000);
+
+/** "4 PM", "noon", "midnight", "4:30 PM". */
+export const formatClockHour = (d: Date): string => {
+  const h = d.getHours();
+  const m = d.getMinutes();
+  if (m === 0 && h === 0) return "midnight";
+  if (m === 0 && h === 12) return "noon";
+  const h12 = h % 12 === 0 ? 12 : h % 12;
+  const mm = m === 0 ? "" : `:${String(m).padStart(2, "0")}`;
+  return `${h12}${mm} ${h < 12 ? "AM" : "PM"}`;
+};
+
+/** "" for today, "tomorrow", or a short weekday for later days. */
+const dayPrefix = (d: Date, now: Date): string => {
+  const off = dayOffset(d, now);
+  if (off <= 0) return "";
+  if (off === 1) return "tomorrow";
+  return d.toLocaleDateString([], { weekday: "short" });
+};
+
+/**
+ * Human label for a prediction window whose `to` is the exclusive END of the
+ * last hour. Reads forward in time and names the day when it isn't today:
+ *   "4 PM – 3 AM", "8 PM – midnight", "tomorrow 11 AM – 2 PM",
+ *   "~noon", "tomorrow ~9 AM", "4 PM – tomorrow 6 PM" (spans > a day-cycle).
+ */
+export const formatPredictionWindow = (
+  window: { from: Date; to: Date },
+  now: Date = new Date()
+): string => {
+  const { from, to } = window;
+  const startDay = dayPrefix(from, now);
+  const lead = startDay ? `${startDay} ` : "";
+  if (to.getTime() - from.getTime() <= HOUR_MS) {
+    return `${lead}~${formatClockHour(from)}`;
+  }
+  const endsAtMidnight = to.getHours() === 0 && to.getMinutes() === 0;
+  // The end needs its own day only when it would otherwise read ambiguously:
+  // it falls on a later day than the start AND its clock time isn't "before"
+  // the start time (e.g. 4 PM → 6 PM next day). "10 PM – 3 AM" or
+  // "8 PM – midnight" read naturally as overnight without a prefix.
+  const endOnLaterDay = dayOffset(to, now) > dayOffset(from, now);
+  const wraps =
+    to.getHours() * 60 + to.getMinutes() <
+    from.getHours() * 60 + from.getMinutes();
+  const endDay =
+    endOnLaterDay && !endsAtMidnight && !wraps ? dayPrefix(to, now) : "";
+  const tail = endDay ? `${endDay} ` : "";
+  return `${lead}${formatClockHour(from)} – ${tail}${formatClockHour(to)}`;
 };
