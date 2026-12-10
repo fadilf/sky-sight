@@ -22,7 +22,7 @@ import {
   type GestureResponderEvent,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { classifier } from "../classification";
+import { getClassifier, ModelsNotReadyError, type Classifier } from "../classification";
 import type {
   GeoPoint,
   SceneAnalysis,
@@ -417,6 +417,27 @@ export function CaptureScreen() {
 
   /** Weather lookup + classifier call, ignoring results from cancelled runs. */
   const runAnalysis = async (uris: string[], observedAt?: number, location?: GeoPoint) => {
+    // Resolve the classifier first: on-device needs a one-time model download.
+    let classifier: Classifier;
+    try {
+      classifier = await getClassifier();
+    } catch (e) {
+      if (e instanceof ModelsNotReadyError) {
+        Alert.alert(
+          "Download the cloud models",
+          "Sky Sight identifies clouds on your phone. The models (about 135 MB) need a one-time download first — Wi-Fi recommended. You can also use your own OpenRouter key instead.",
+          [
+            { text: "Not now", style: "cancel" },
+            {
+              text: "Open Settings",
+              onPress: () => navigation.navigate("DexTab", { screen: "Settings", initial: false }),
+            },
+          ]
+        );
+        return;
+      }
+      throw e;
+    }
     const runId = ++runRef.current;
     const isCurrent = () => runRef.current === runId;
     setConfirm(null);

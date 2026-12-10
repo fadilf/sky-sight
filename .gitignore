@@ -52,3 +52,18 @@ scripts/migrate.log
 
 # backups — the irreplaceable dex collection; keep these off-repo
 *.zip
+
+# compare-models.ts output
+scripts/compare-out/
+# Wikimedia Commons downloads (scripts/commons-download.ts)
+data/commons/
+# Openverse/Flickr downloads (scripts/openverse-download.ts)
+data/openverse/
+# Synthetic image pilot (scripts/synthetic-pilot.ts)
+data/synthetic-pilot/
+data/label-eval/
+data/globe/
+ml/.venv/
+ml/runs/
+ml/cache/
+data/detector/

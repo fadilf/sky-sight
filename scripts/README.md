@@ -53,3 +53,59 @@ Import `…-migrated.zip` in the app (Dex → restore). **Restore replaces your 
 collection**, so keep the original backup until you've confirmed the migrated dex
 looks right. A sighting that the model can't confidently re-identify (no guess ≥ 70%)
 is carried over unchanged rather than dropped.
+
+## `commons-download.ts` — permissively licensed photos of rare taxa
+
+Downloads cloud photos from Wikimedia Commons for the rarer WMO taxa (species,
+varieties, features, accessory and special clouds), keeping **only** files whose
+machine-readable license is **CC0, public domain, or CC BY** — no ShareAlike,
+NonCommercial, NoDerivatives, GFDL or Free Art License. Output goes to
+`data/commons/` (gitignored):
+
+- `images/<sha1>.jpg` — resized to Commons' standard 1920 px width (or the original if smaller)
+- `manifest.jsonl` — one row per file: author, license + URL, source page, original and saved
+  size, and **weak labels** taken from the Commons category (verify before training)
+- `CREDITS.md` — attribution table generated from the manifest
+
+The taxa → category map lives in `SOURCES` at the top of the script. Genus hints
+are checked against `data/taxonomy.json`; invalid combos keep only the taxon label.
+
+```sh
+cd scripts
+npx tsx commons-download.ts --dry-run                       # counts per taxon, downloads nothing
+npx tsx commons-download.ts                                 # everything configured
+npx tsx commons-download.ts --taxa asperitas,cavum --max-per-taxon 50
+npx tsx commons-download.ts --credits                       # regenerate CREDITS.md
+```
+
+It is resumable (files already in the manifest are skipped) and deliberately slow
+(~1 API request/s, sequential downloads) because Commons rate-limits anonymous
+clients. Expect a full run to take a while.
+
+## `openverse-download.ts` — openly licensed Flickr photos via Openverse
+
+Searches [Openverse](https://openverse.org) (which indexes Flickr) for the rare
+taxa where Flickr adds most — nacreous, noctilucent, pyrocumulus, Kelvin–Helmholtz,
+mammatus, wall/shelf/roll clouds, etc. Only **CC0, Public Domain Mark, and CC BY**
+results are requested. No Flickr API key is needed (Flickr's free keys are
+non-commercial only).
+
+Output goes to `data/openverse/` (gitignored), separate from `data/commons/`, with
+the same manifest schema plus `source` / `openverseId`. Labels come from free-text
+search, so each hit must match a per-taxon relevance pattern (`TARGETS` in the
+script) — still **verify with a vision model** before training. Many hits are
+bursts from one photographer; group by `author` when splitting train/test.
+
+```sh
+cd scripts
+npx tsx openverse-download.ts --dry-run --max-pages 3       # counts only
+npx tsx openverse-download.ts --taxa nacreous,noctilucent
+npx tsx openverse-download.ts                               # all configured taxa
+```
+
+Anonymous Openverse access is rate-limited (per-minute burst and a daily cap).
+The script paces itself, saves finished result pages to `state.json`, and stops
+cleanly at the daily cap — rerun later to continue. For higher limits, register a
+free Openverse API app and set `OPENVERSE_CLIENT_ID` / `OPENVERSE_CLIENT_SECRET`.
+`pdm` results are kept with tier `pdm` (Openverse may also map US-government or
+"no known copyright restrictions" photos there); pass `--no-pdm` to exclude them.

@@ -61,6 +61,7 @@ export function formatDateTime(ms: number): string {
 
 /** "vlm-google/gemini-3.8-flash-0.3.0" → "gemini-3.8-flash". */
 export function prettyModel(version: string): string {
+  if (version.startsWith("on-device")) return "on-device model";
   return version
     .replace(/^vlm-/, "")
     .replace(/-\d+\.\d+\.\d+$/, "")

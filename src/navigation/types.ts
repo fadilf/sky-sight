@@ -4,6 +4,8 @@ import type { NavigatorScreenParams } from "@react-navigation/native";
 export type DexStackParamList = {
   DexGallery: undefined;
   SightingDetail: { sightingId: string };
+  /** On-device models + optional OpenRouter key. */
+  Settings: undefined;
 };
 
 /** The Index tab is a stack: the genera chart and the CloudDex overview. */

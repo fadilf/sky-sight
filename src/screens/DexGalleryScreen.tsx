@@ -322,6 +322,14 @@ export function DexGalleryScreen({ navigation }: Props) {
                 onPress={() => toggleMenu("filter")}
               />
               <DexHeaderButton
+                icon="settings"
+                label="Settings"
+                onPress={() => {
+                  setOpenMenu("none");
+                  navigation.navigate("Settings");
+                }}
+              />
+              <DexHeaderButton
                 icon="more-vertical"
                 label="Collection menu"
                 expanded={openMenu === "collection"}

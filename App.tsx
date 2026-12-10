@@ -27,6 +27,7 @@ import { CaptureScreen } from "./src/screens/CaptureScreen";
 import { DexGalleryScreen } from "./src/screens/DexGalleryScreen";
 import { GenusGuideScreen } from "./src/screens/GenusGuideScreen";
 import { MapScreen } from "./src/screens/MapScreen";
+import { SettingsScreen } from "./src/screens/SettingsScreen";
 import { SightingDetailScreen } from "./src/screens/SightingDetailScreen";
 import { initCollection } from "./src/storage/collection";
 import { headingFont } from "./src/theme/retro";
@@ -72,6 +73,7 @@ function DexStackNavigator() {
         // The screen draws its own ScreenHeader (back + ⋯ menu).
         options={{ title: "Observation", headerShown: false }}
       />
+      <DexStack.Screen name="Settings" component={SettingsScreen} options={{ headerShown: false }} />
     </DexStack.Navigator>
   );
 }

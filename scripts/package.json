@@ -4,7 +4,10 @@
   "type": "module",
   "description": "One-off maintenance scripts (run outside the app).",
   "scripts": {
-    "migrate-backup": "tsx migrate-backup.ts"
+    "migrate-backup": "tsx migrate-backup.ts",
+    "commons-download": "tsx commons-download.ts",
+    "compare-models": "tsx compare-models.ts",
+    "openverse-download": "tsx openverse-download.ts"
   },
   "devDependencies": {
     "@types/better-sqlite3": "^7.6.11",
