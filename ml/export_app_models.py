@@ -7,7 +7,7 @@ Files (flat, uploaded as GitHub Release assets):
   backbone.onnx   DINOv3 ViT-S/16 at 224, FP32; the graph averages the image and its mirror (input 1×3×224×224 → feat 1×768)
   head.onnx       stage-2 MLP with normalisation inside (crop_feat N×768, photo_feat N×768, genus N×15 one-hot →
                   species N×16, varieties N×6, features N×6 logits)
-  fixture-*.jpg + fixtures.json   public GLOBE photos with the reference outputs, for the phone's parity self-test
+  fixture-*.jpg + fixtures.json   CCSN (CC0) photos with the reference outputs, for the phone's parity self-test
   manifest.json   everything the app needs: files (url, bytes, md5), classes, preprocessing, thresholds, calibration
 
 Calibration (held-out detector validation images, reference = Hydrogen's boxes):
@@ -228,8 +228,8 @@ if __name__ == "__main__":
             f"- Special clouds shown: {dict(specials_shown) or 'none'}"]
     print("simulated")
 
-    # ---------- parity fixtures (public GLOBE photos) ----------
-    samples = [s for s in json.load(open(os.path.join(DATA, "label-eval", "samples.json"))) if s["source"] == "globe"]
+    # ---------- parity fixtures (CCSN photos, CC0 1.0) ----------
+    samples = [s for s in json.load(open(os.path.join(DATA, "label-eval", "samples.json"))) if s["source"] == "ccsn"]
     fixtures = []
     for k, s in enumerate(samples[::len(samples) // 5][:5]):
         name = f"fixture-{k + 1}.jpg"

@@ -48,12 +48,12 @@ def main():
                 if f"{src}-{r['sha1'][:16]}" in ids:
                     rows.setdefault(src, []).append(r)
 
-    fixtures = [s for s in json.load(open(os.path.join(DATA, "label-eval", "samples.json"))) if s["source"] == "globe"]
+    fixtures = [s for s in json.load(open(os.path.join(DATA, "label-eval", "samples.json"))) if s["source"] == "ccsn"]
     fixtures = fixtures[::len(fixtures) // 5][:5]
 
     c = ["# Credits — training and test photos", "",
          f"The models in this release were trained on {len(picks):,} sky photos (each labelled by `google/gemini-4-hydrogen`). "
-         "The photos themselves are **not** redistributed here, except the five GLOBE test photos listed at the end. "
+         "The photos themselves are **not** redistributed here, except five CC0 CCSN test photos listed at the end. "
          "Counts by source: " + ", ".join(f"{k} {len(v):,}" for k, v in sorted(by.items(), key=lambda kv: -len(kv[1]))) + ".", "",
          "## NASA GLOBE (CLOUD GAZE)", "", GLOBE_ACK, "",
          f"Thanks to the GLOBE Observer citizen scientists who took these photos and to the CLOUD GAZE volunteers on the Zooniverse platform. {len(by['globe']):,} photos.", "",
@@ -71,9 +71,9 @@ def main():
             c.append(f"| [{md(r.get('title')) or 'photo'}]({r['pageUrl']}) | {md(r.get('author')) or 'unknown'} | {lic_s} |")
         c.append("")
     c += ["## Test photos included in this release", "",
-          "`fixture-1.jpg` … `fixture-5.jpg` are unmodified NASA GLOBE Observer photos, used by the app's self-test. " + GLOBE_ACK, "",
-          "| file | GLOBE photo |", "|---|---|"]
-    c += [f"| fixture-{k + 1}.jpg | [{s['id'].removeprefix('globe-')}]({s['url']}) |" for k, s in enumerate(fixtures)]
+          "`fixture-1.jpg` … `fixture-5.jpg` are unmodified photos from the CCSN database (CC0 1.0), used by the app's self-test.", "",
+          "| file | CCSN photo |", "|---|---|"]
+    c += [f"| fixture-{k + 1}.jpg | `{s['id'].removeprefix('ccsn-')}` |" for k, s in enumerate(fixtures)]
     open(os.path.join(OUT, "CREDITS.md"), "w", encoding="utf8").write("\n".join(c) + "\n")
 
     n = ["# Licenses for this model package", "",
@@ -81,7 +81,7 @@ def main():
          "| `detector.onnx` | Apache License 2.0 (`LICENSE-Apache-2.0.txt`) | Fine-tuned from [RF-DETR](https://github.com/roboflow/rf-detr) Medium (Roboflow, Apache 2.0) |",
          "| `backbone.onnx` | DINOv3 License (`LICENSE-DINOv3.md`) | Meta's DINOv3 ViT-S/16 (`vit_small_patch16_dinov3.lvd1689m`), unmodified apart from export to ONNX with mirror-averaging |",
          "| `head.onnx` | DINOv3 License (`LICENSE-DINOv3.md`) | Trained on DINOv3 features, so distributed as a derivative work under the same terms |",
-         "| `fixture-*.jpg` | NASA GLOBE data, free for research and commercial use with acknowledgement | See `CREDITS.md` |",
+         "| `fixture-*.jpg` | CC0 1.0 (CCSN database) | See `CREDITS.md` |",
          "| `manifest.json`, `fixtures.json` | Apache License 2.0 | — |", "",
          "**DINOv3 notice.** `backbone.onnx` and `head.onnx` are DINO Materials or derivative works of them. They are distributed "
          "under, and any redistribution must follow, the DINOv3 License; a copy is in `LICENSE-DINOv3.md`. "
