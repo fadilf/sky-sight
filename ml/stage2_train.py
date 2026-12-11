@@ -28,6 +28,8 @@ CACHE = os.path.join(HERE, "cache", "stage2")
 BACKBONE = sys.argv[1] if len(sys.argv) > 1 else "vit_base_patch16_dinov3.lvd1689m"
 RES = int(sys.argv[2]) if len(sys.argv) > 2 else 448
 TAG = f"{BACKBONE.split('_')[1]}-{RES}"
+if "dinov3" not in BACKBONE:  # keep other families' caches/runs apart from the DINOv3 ones of the same size
+    TAG = f"{BACKBONE.split('.')[0].replace('vit_', '').replace('_patch14', '').replace('_patch16', '')}-{RES}"
 OUT = os.path.join(HERE, "runs", "stage2" if TAG == "base-448" else f"stage2-{TAG}")
 MIN_SPECIES, MIN_FLAG = 25, 40
 dev = "cuda"
@@ -48,7 +50,7 @@ def extract(images):
     """CLS + mean patch, averaged with a flip. Squash-resized so elongated crops are not cut off."""
     import timm
     from torchvision import transforms as T
-    model = timm.create_model(BACKBONE, pretrained=True, num_classes=0).to(dev).eval().half()
+    model = timm.create_model(BACKBONE, pretrained=True, num_classes=0, **({"img_size": RES} if "dinov2" in BACKBONE else {})).to(dev).eval().half()
     cfg = timm.data.resolve_data_config({}, model=model)
     tf = T.Compose([T.Resize((RES, RES), interpolation=T.InterpolationMode.BICUBIC), T.ToTensor(), T.Normalize(cfg["mean"], cfg["std"])])
     npt = getattr(model, "num_prefix_tokens", 1)
@@ -59,7 +61,9 @@ def extract(images):
             f = []
             for xx in (x, torch.flip(x, dims=[3])):
                 t = model.forward_features(xx)
-                f.append(torch.cat([t[:, 0], t[:, npt:].mean(1)], 1).float())
+                # No CLS token (SigLIP): use the model's own attention-pooled output instead.
+                first = t[:, 0] if npt else model.forward_head(t, pre_logits=True)
+                f.append(torch.cat([first, t[:, npt:].mean(1)], 1).float())
             out.append(((f[0] + f[1]) / 2).cpu())
     del model; torch.cuda.empty_cache()
     return torch.cat(out).numpy()
@@ -230,7 +234,7 @@ if __name__ == "__main__":
     md = [f"# Stage 2 ({BACKBONE} at {RES} px): species, varieties and features from a cloud box + its genus", "",
           f"Labels: Hydrogen (flex, lite prompt) on the 3,000 detector images; first guess per cloud. "
           f"{len(clouds)} cloud boxes; held out: {len(te)} boxes from {len({clouds[i]['image'] for i in te})} validation images. "
-          f"Input: DINOv3 ViT-B crop + whole-photo features + genus; one MLP, {best_ep} epochs. "
+          f"Input: {BACKBONE} crop + whole-photo features + genus; one MLP, {best_ep} epochs. "
           "The reference is Hydrogen, so this measures how well the small model copies it.", "",
           "## Species (genus given)", "",
           "| genus | held-out clouds with a species | stage 2 | most common species for the genus | top-2 |", "|---|---|---|---|---|"]
