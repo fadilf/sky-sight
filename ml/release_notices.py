@@ -58,7 +58,9 @@ def main():
          "## NASA GLOBE (CLOUD GAZE)", "", GLOBE_ACK, "",
          f"Thanks to the GLOBE Observer citizen scientists who took these photos and to the CLOUD GAZE volunteers on the Zooniverse platform. {len(by['globe']):,} photos.", "",
          f"Citation: {GLOBE_CITE}", "",
-         "## CCSN (Cirrus Cumulus Stratus Nimbus) database", "", f"{len(by['ccsn']):,} photos. Citation: {CCSN_CITE}", ""]
+         "## CCSN (Cirrus Cumulus Stratus Nimbus) database", "",
+         f"{len(by['ccsn']):,} photos, released under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) "
+         f"on Harvard Dataverse. Citation: {CCSN_CITE}", ""]
     for src, title in (("commons", "Wikimedia Commons"), ("openverse", "Openverse (mostly Flickr)")):
         rs = sorted(rows.get(src, []), key=lambda r: md(r.get("title")).lower())
         lc = collections.Counter(r.get("license") or "?" for r in rs)
@@ -87,7 +89,7 @@ def main():
          "**Labels.** Training labels were generated with `google/gemini-4-hydrogen` via OpenRouter. "
          "Accuracy figures are measured against those labels, not against expert observers.", "",
          "**Training photos.** See `CREDITS.md` for sources, authors and licenses (CC BY / CC0 / public domain, "
-         "NASA GLOBE, CCSN). No ShareAlike, NonCommercial or NoDerivatives material was used."]
+         "NASA GLOBE, CCSN under CC0). No ShareAlike, NonCommercial or NoDerivatives material was used."]
     open(os.path.join(OUT, "NOTICE.md"), "w", encoding="utf8").write("\n".join(n) + "\n")
     print("wrote LICENSE-DINOv3.md, LICENSE-Apache-2.0.txt, NOTICE.md, CREDITS.md to", OUT)
 
