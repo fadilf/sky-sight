@@ -286,7 +286,7 @@ export function DitherFill({ cell = 4 }: { cell?: number }) {
   const { colors } = useAppTheme();
   const base = mix(colors.background, colors.panel, 0.4);
   return (
-    <Svg style={StyleSheet.absoluteFill} pointerEvents="none">
+    <Svg style={StyleSheet.absoluteFill} width="100%" height="100%" pointerEvents="none">
       <Defs>
         <Pattern
           id="dither"
