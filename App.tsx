@@ -1,10 +1,3 @@
-import {
-  PixelifySans_400Regular,
-  PixelifySans_500Medium,
-  PixelifySans_600SemiBold,
-  PixelifySans_700Bold,
-} from "@expo-google-fonts/pixelify-sans";
-import { Silkscreen_700Bold } from "@expo-google-fonts/silkscreen";
 import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
 import { DarkTheme, NavigationContainer } from "@react-navigation/native";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
@@ -22,6 +15,8 @@ import type {
 import { PixelIcon, type PixelIconName } from "./src/components/PixelIcon";
 import { RetroSvgIcon } from "./src/components/RetroSvgIcon";
 import { SkySightLogo } from "./src/components/SkySightLogo";
+import { typeStyle } from "./src/components/RetroText";
+import { ToastProvider } from "./src/components/ui";
 import { CloudDexOverviewScreen } from "./src/screens/CloudDexOverviewScreen";
 import { CaptureScreen } from "./src/screens/CaptureScreen";
 import { DexGalleryScreen } from "./src/screens/DexGalleryScreen";
@@ -29,7 +24,7 @@ import { GenusGuideScreen } from "./src/screens/GenusGuideScreen";
 import { MapScreen } from "./src/screens/MapScreen";
 import { SightingDetailScreen } from "./src/screens/SightingDetailScreen";
 import { initCollection } from "./src/storage/collection";
-import { headingFont } from "./src/theme/retro";
+import { FONT_FAMILIES } from "./src/theme/retro";
 import { ThemeProvider, useAppTheme } from "./src/theme/ThemeProvider";
 
 const Tab = createBottomTabNavigator<RootTabParamList>();
@@ -54,11 +49,7 @@ function DexStackNavigator() {
         headerStyle: { backgroundColor: colors.background },
         headerTintColor: colors.paper,
         headerShadowVisible: true,
-        headerTitleStyle: {
-          fontFamily: headingFont.fontFamily,
-          fontWeight: "normal",
-          fontSize: 16,
-        },
+        headerTitleStyle: typeStyle(16, { heading: true }),
       }}
     >
       <DexStack.Screen
@@ -88,11 +79,9 @@ function IndexStackNavigator() {
 export default function App() {
   const [fontsLoaded, fontError] = useFonts({
     ...PixelIcon.font,
-    Silkscreen_700Bold,
-    PixelifySans_400Regular,
-    PixelifySans_500Medium,
-    PixelifySans_600SemiBold,
-    PixelifySans_700Bold,
+    [FONT_FAMILIES.body]: require("./assets/fonts/SkyLog-Regular.ttf"),
+    [FONT_FAMILIES.bodyBold]: require("./assets/fonts/SkyLog-Bold.ttf"),
+    [FONT_FAMILIES.heading]: require("./assets/fonts/SkyAnvil-Regular.ttf"),
   });
 
   useEffect(() => {
@@ -107,7 +96,9 @@ export default function App() {
     <GestureHandlerRootView style={{ flex: 1 }}>
       <SafeAreaProvider>
         <ThemeProvider>
-          <AppNavigation />
+          <ToastProvider>
+            <AppNavigation />
+          </ToastProvider>
         </ThemeProvider>
       </SafeAreaProvider>
     </GestureHandlerRootView>
@@ -139,9 +130,7 @@ function AppNavigation() {
             tabBarActiveTintColor: colors.yellow,
             tabBarInactiveTintColor: colors.muted,
             tabBarLabelStyle: {
-              fontFamily: "PixelifySans_700Bold",
-              fontSize: 10,
-              fontWeight: "normal",
+              ...typeStyle(10, { bold: true }),
               textTransform: "uppercase",
               letterSpacing: 1,
             },

@@ -67,7 +67,7 @@ export function IconButton({
 }
 
 /**
- * App bar used by the tab screens and pushed screens: Silkscreen title, optional
+ * App bar used by the tab screens and pushed screens: Sky Anvil title, optional
  * subtitle, right-side actions, optional back button, and optional extra rows
  * (e.g. a progress bar) underneath. Handles the top safe-area inset.
  */

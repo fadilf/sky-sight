@@ -26,10 +26,9 @@ import {
   ScreenHeader,
   useHeaderColor,
 } from "../components/pixel";
-import { Text } from "../components/RetroText";
+import { Text, typeStyle } from "../components/RetroText";
 import { getCollectedKeys, getSightings } from "../storage/collection";
 import { taxonomy } from "../taxonomy";
-import { pixelFont } from "../theme/retro";
 import { useAppTheme } from "../theme/ThemeProvider";
 import type { IndexStackParamList } from "../navigation/types";
 import { CloudDexBar } from "../components/CloudDexBar";
@@ -231,10 +230,9 @@ export function GenusGuideScreen() {
                     if (key) openEntry(key);
                   }}
                   style={{
-                    ...pixelFont,
+                    ...typeStyle(14),
                     minHeight: 44,
                     paddingHorizontal: 12,
-                    fontSize: 14,
                     color: colors.paper,
                     backgroundColor: colors.ink,
                     borderWidth: 2,
