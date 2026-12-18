@@ -81,6 +81,8 @@ export default function App() {
     ...PixelIcon.font,
     [FONT_FAMILIES.body]: require("./assets/fonts/SkyLog-Regular.ttf"),
     [FONT_FAMILIES.bodyBold]: require("./assets/fonts/SkyLog-Bold.ttf"),
+    [FONT_FAMILIES.bodyItalic]: require("./assets/fonts/SkyLog-Italic.ttf"),
+    [FONT_FAMILIES.bodyBoldItalic]: require("./assets/fonts/SkyLog-BoldItalic.ttf"),
     [FONT_FAMILIES.heading]: require("./assets/fonts/SkyAnvil-Regular.ttf"),
   });
 

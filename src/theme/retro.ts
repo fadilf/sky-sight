@@ -84,6 +84,8 @@ export function withAlpha(hex: string, alpha: number): string {
 export const FONT_FAMILIES = {
   body: "SkyLog_400Regular",
   bodyBold: "SkyLog_700Bold",
+  bodyItalic: "SkyLog_400Italic",
+  bodyBoldItalic: "SkyLog_700BoldItalic",
   heading: "SkyAnvil_400Regular",
 } as const;
 

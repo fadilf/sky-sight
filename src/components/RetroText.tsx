@@ -8,7 +8,17 @@ import {
 import { FONT_FAMILIES, TYPE_SCALE } from "../theme/retro";
 
 const DEFAULT_SIZE = 14;
-const NestedText = createContext(false);
+/** Null outside any Text; inside one, whether the enclosing text is italic. */
+const NestedText = createContext<{ italic: boolean } | null>(null);
+
+const bodyFamily = (bold: boolean, italic: boolean) =>
+  italic
+    ? bold
+      ? FONT_FAMILIES.bodyBoldItalic
+      : FONT_FAMILIES.bodyItalic
+    : bold
+      ? FONT_FAMILIES.bodyBold
+      : FONT_FAMILIES.body;
 
 const isBold = (weight: TextStyle["fontWeight"]) => {
   const numeric =
@@ -29,32 +39,32 @@ export const scaleType = (units: number) => Math.round(units * TYPE_SCALE * 2) /
  */
 export function typeStyle(
   units: number,
-  opts: { heading?: boolean; bold?: boolean } = {},
-): Pick<TextStyle, "fontFamily" | "fontWeight" | "fontSize"> {
+  opts: { heading?: boolean; bold?: boolean; italic?: boolean } = {},
+): Pick<TextStyle, "fontFamily" | "fontWeight" | "fontStyle" | "fontSize"> {
   return {
     fontFamily: opts.heading
       ? FONT_FAMILIES.heading
-      : opts.bold
-        ? FONT_FAMILIES.bodyBold
-        : FONT_FAMILIES.body,
+      : bodyFamily(!!opts.bold, !!opts.italic),
     fontWeight: "normal",
+    fontStyle: "normal",
     fontSize: scaleType(units),
   };
 }
 
 /**
- * App-wide text primitive. Body text uses Sky Log (bold from fontWeight >= 550); a style
- * with `headingFont` uses Sky Anvil. Sizes are type units, converted here.
+ * App-wide text primitive. Body text uses Sky Log (bold from fontWeight >= 550, italic from
+ * fontStyle "italic", inherited by nested Text); a style with `headingFont` uses Sky Anvil,
+ * which has no italic. Sizes are type units, converted here.
  */
 export function Text({ style, ...props }: TextProps) {
-  const nested = useContext(NestedText);
+  const parent = useContext(NestedText);
+  const nested = parent !== null;
   const flat = StyleSheet.flatten(style) ?? {};
   const heading = flat.fontFamily === FONT_FAMILIES.heading;
+  const italic = flat.fontStyle ? flat.fontStyle === "italic" : (parent?.italic ?? false);
   const fontFamily = heading
     ? FONT_FAMILIES.heading
-    : isBold(flat.fontWeight)
-      ? FONT_FAMILIES.bodyBold
-      : FONT_FAMILIES.body;
+    : bodyFamily(isBold(flat.fontWeight), italic);
 
   const units = flat.fontSize ?? (nested ? undefined : DEFAULT_SIZE);
   const fontSize = units === undefined ? undefined : scaleType(units);
@@ -66,8 +76,12 @@ export function Text({ style, ...props }: TextProps) {
   if (flat.letterSpacing !== undefined) size.letterSpacing = flat.letterSpacing * (heading ? 0.5 : 1);
 
   return (
-    <NestedText.Provider value>
-      <NativeText {...props} style={[style, { fontFamily, fontWeight: "normal" }, size]} />
+    <NestedText.Provider value={{ italic }}>
+      {/* The slant is drawn into the face, so the platform must not slant it again. */}
+      <NativeText
+        {...props}
+        style={[style, { fontFamily, fontWeight: "normal", fontStyle: "normal" }, size]}
+      />
     </NestedText.Provider>
   );
 }

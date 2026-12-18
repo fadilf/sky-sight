@@ -87,7 +87,7 @@ def bits(t):
     return {(x, y) for y, l in enumerate(r) for x, v in enumerate(l) if v == '#'}, w
 
 NAMES = {' ': 'space', '\u00a0': 'nbspace'}
-def build(family, glyphs, cap, xh, bold=False, mono=0, space=3, gap=1, lower_is_caps=False):
+def build(family, glyphs, cap, xh, bold=False, mono=0, space=3, gap=1, lower_is_caps=False, italic_angle=0):
     g = dict(glyphs)
     if lower_is_caps:
         for c in 'ABCDEFGHIJKLMNOPQRSTUVWXYZ': g[c.lower()] = g[c]
@@ -106,7 +106,8 @@ def build(family, glyphs, cap, xh, bold=False, mono=0, space=3, gap=1, lower_is_
         if mono:
             draw(name, cells, mono, off=(mono-1-w)//2 if w < mono-1 else 0)
         else: draw(name, cells, w + gap)
-    style = 'Bold' if bold else 'Regular'
+    italic = italic_angle != 0
+    style = ' '.join(filter(None, ('Bold' if bold else '', 'Italic' if italic else ''))) or 'Regular'
     fb = FontBuilder(EM, isTTF=True)
     fb.setupGlyphOrder(order); fb.setupCharacterMap(cmap); fb.setupGlyf(pens)
     glyf = fb.font['glyf']
@@ -114,16 +115,17 @@ def build(family, glyphs, cap, xh, bold=False, mono=0, space=3, gap=1, lower_is_
     asc, desc = 12*PX, 4*PX
     fb.setupHorizontalHeader(ascent=asc, descent=-desc)
     fb.setupNameTable({'familyName': family, 'styleName': style, 'uniqueFontIdentifier': f'{family} {style} 1.0',
-        'fullName': f'{family} {style}', 'psName': f"{family.replace(' ', '')}-{style}", 'version': 'Version 1.100',
+        'fullName': f'{family} {style}', 'psName': f"{family.replace(' ', '')}-{style.replace(' ', '')}", 'version': 'Version 1.100',
         'description': 'Bitmap face drawn for Sky Sight. 16 pixels per em: set at 16, 24, 32 or 48 px.'})
     top = max(getattr(glyf[n], 'yMax', 0) or 0 for n in order)
     low = -min(getattr(glyf[n], 'yMin', 0) or 0 for n in order)
     fb.setupOS2(version=4, sTypoAscender=asc, sTypoDescender=-desc, sTypoLineGap=0, usWinAscent=max(asc, top), usWinDescent=max(desc, low),
-        sCapHeight=cap*PX, sxHeight=xh*PX, usWeightClass=700 if bold else 400, fsSelection=(0x20 if bold else 0x40) | 0x80)
-    fb.setupPost(isFixedPitch=1 if mono else 0)
-    if bold: fb.font['head'].macStyle = 1
+        sCapHeight=cap*PX, sxHeight=xh*PX, usWeightClass=700 if bold else 400, fsSelection=(0x20 if bold else 0 if italic else 0x40) | (0x01 if italic else 0) | 0x80)
+    fb.setupPost(isFixedPitch=1 if mono else 0, italicAngle=italic_angle)
+    fb.font['head'].macStyle = (1 if bold else 0) | (2 if italic else 0)
+    if italic: fb.font['hhea'].caretSlopeRise, fb.font['hhea'].caretSlopeRun = 3, 1
     os.makedirs(f'{HERE}/out', exist_ok=True)
-    base = f"{HERE}/out/{family.replace(' ', '')}-{style}"
+    base = f"{HERE}/out/{family.replace(' ', '')}-{style.replace(' ', '')}"
     fb.save(base + '.ttf')
     f = TTFont(base + '.ttf'); f.flavor = 'woff2'; f.save(base + '.woff2')
     print(f'{family} {style}: {len(cmap)} characters, {os.path.getsize(base+".woff2")} bytes')
