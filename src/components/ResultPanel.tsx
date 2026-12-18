@@ -342,7 +342,7 @@ const createStyles = (c: RetroPalette) =>
       elevation: 5,
       backgroundColor: c.panel,
     },
-    shape: { fontSize: 13, fontStyle: "italic", color: c.muted },
+    shape: { fontSize: 15, fontStyle: "italic", color: c.muted },
     card: {
       padding: 12,
       gap: 10,
