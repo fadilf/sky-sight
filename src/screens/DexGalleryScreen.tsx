@@ -12,7 +12,7 @@ import {
   useWindowDimensions,
   View,
 } from "react-native";
-import { Text } from "../components/RetroText";
+import { Text, typeStyle } from "../components/RetroText";
 import { PixelIcon } from "../components/PixelIcon";
 import {
   PixelButton,
@@ -44,7 +44,7 @@ import {
   ensureBackupNotificationsEnabled,
   notifyBackupComplete,
 } from "../notifications";
-import { COLOR_SCHEMES, headingFont, pixelFont, type ColorSchemeId } from "../theme/retro";
+import { COLOR_SCHEMES, headingFont, type ColorSchemeId } from "../theme/retro";
 import { useAppTheme } from "../theme/ThemeProvider";
 
 type Props = NativeStackScreenProps<DexStackParamList, "DexGallery">;
@@ -582,9 +582,8 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   searchInput: {
-    ...pixelFont,
+    ...typeStyle(14),
     flex: 1,
-    fontSize: 14,
     paddingVertical: 8,
   },
   scroll: {

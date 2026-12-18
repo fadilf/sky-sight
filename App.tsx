@@ -1,16 +1,9 @@
-import {
-  PixelifySans_400Regular,
-  PixelifySans_500Medium,
-  PixelifySans_600SemiBold,
-  PixelifySans_700Bold,
-} from "@expo-google-fonts/pixelify-sans";
-import { Silkscreen_700Bold } from "@expo-google-fonts/silkscreen";
 import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
 import { DarkTheme, NavigationContainer } from "@react-navigation/native";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import { StatusBar } from "expo-status-bar";
 import { useFonts } from "expo-font";
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, type ReactNode } from "react";
 import { View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
@@ -19,9 +12,13 @@ import type {
   IndexStackParamList,
   RootTabParamList,
 } from "./src/navigation/types";
-import { PixelIcon, type PixelIconName } from "./src/components/PixelIcon";
+import { PixelIcon } from "./src/components/PixelIcon";
 import { RetroSvgIcon } from "./src/components/RetroSvgIcon";
 import { SkySightLogo } from "./src/components/SkySightLogo";
+import { typeStyle } from "./src/components/RetroText";
+import { useTabSlide } from "./src/navigation/tabTransition";
+import { WorldMapTabBar } from "./src/navigation/WorldMapTabBar";
+import { ToastProvider } from "./src/components/ui";
 import { CloudDexOverviewScreen } from "./src/screens/CloudDexOverviewScreen";
 import { CaptureScreen } from "./src/screens/CaptureScreen";
 import { DexGalleryScreen } from "./src/screens/DexGalleryScreen";
@@ -29,21 +26,20 @@ import { GenusGuideScreen } from "./src/screens/GenusGuideScreen";
 import { MapScreen } from "./src/screens/MapScreen";
 import { SightingDetailScreen } from "./src/screens/SightingDetailScreen";
 import { initCollection } from "./src/storage/collection";
-import { headingFont } from "./src/theme/retro";
+import { FONT_FAMILIES } from "./src/theme/retro";
 import { ThemeProvider, useAppTheme } from "./src/theme/ThemeProvider";
 
 const Tab = createBottomTabNavigator<RootTabParamList>();
 const DexStack = createNativeStackNavigator<DexStackParamList>();
 const IndexStack = createNativeStackNavigator<IndexStackParamList>();
 
-const TAB_ICONS: Record<
-  keyof RootTabParamList,
-  PixelIconName | null
-> = {
-  DexTab: "album",
-  GenusTab: "book-open",
-  MapTab: null,
-  CameraTab: "camera",
+const TAB_ICON_SIZE = 24;
+
+const TAB_ICONS: Record<keyof RootTabParamList, (color: string) => ReactNode> = {
+  DexTab: (color) => <SkySightLogo size={TAB_ICON_SIZE} color={color} />,
+  GenusTab: (color) => <PixelIcon name="book-open" size={TAB_ICON_SIZE} color={color} />,
+  MapTab: (color) => <RetroSvgIcon name="map" size={TAB_ICON_SIZE} color={color} />,
+  CameraTab: (color) => <PixelIcon name="camera" size={TAB_ICON_SIZE} color={color} />,
 };
 
 function DexStackNavigator() {
@@ -54,11 +50,7 @@ function DexStackNavigator() {
         headerStyle: { backgroundColor: colors.background },
         headerTintColor: colors.paper,
         headerShadowVisible: true,
-        headerTitleStyle: {
-          fontFamily: headingFont.fontFamily,
-          fontWeight: "normal",
-          fontSize: 16,
-        },
+        headerTitleStyle: typeStyle(16, { heading: true }),
       }}
     >
       <DexStack.Screen
@@ -88,11 +80,11 @@ function IndexStackNavigator() {
 export default function App() {
   const [fontsLoaded, fontError] = useFonts({
     ...PixelIcon.font,
-    Silkscreen_700Bold,
-    PixelifySans_400Regular,
-    PixelifySans_500Medium,
-    PixelifySans_600SemiBold,
-    PixelifySans_700Bold,
+    [FONT_FAMILIES.body]: require("./assets/fonts/SkyLog-Regular.ttf"),
+    [FONT_FAMILIES.bodyBold]: require("./assets/fonts/SkyLog-Bold.ttf"),
+    [FONT_FAMILIES.bodyItalic]: require("./assets/fonts/SkyLog-Italic.ttf"),
+    [FONT_FAMILIES.bodyBoldItalic]: require("./assets/fonts/SkyLog-BoldItalic.ttf"),
+    [FONT_FAMILIES.heading]: require("./assets/fonts/SkyAnvil-Regular.ttf"),
   });
 
   useEffect(() => {
@@ -107,7 +99,9 @@ export default function App() {
     <GestureHandlerRootView style={{ flex: 1 }}>
       <SafeAreaProvider>
         <ThemeProvider>
-          <AppNavigation />
+          <ToastProvider>
+            <AppNavigation />
+          </ToastProvider>
         </ThemeProvider>
       </SafeAreaProvider>
     </GestureHandlerRootView>
@@ -117,6 +111,7 @@ export default function App() {
 function AppNavigation() {
   const { colors } = useAppTheme();
   const insets = useSafeAreaInsets();
+  const { optionsFor, settle } = useTabSlide();
   const theme = useMemo(() => ({
     ...DarkTheme,
     colors: {
@@ -134,35 +129,10 @@ function AppNavigation() {
       <StatusBar style="light" />
       <NavigationContainer theme={theme}>
         <Tab.Navigator
-          screenOptions={({ route }) => ({
+          tabBar={(props) => <WorldMapTabBar {...props} icons={TAB_ICONS} settle={settle} />}
+          screenOptions={({ route, navigation }) => ({
             headerShown: false,
-            tabBarActiveTintColor: colors.yellow,
-            tabBarInactiveTintColor: colors.muted,
-            tabBarLabelStyle: {
-              fontFamily: "PixelifySans_700Bold",
-              fontSize: 10,
-              fontWeight: "normal",
-              textTransform: "uppercase",
-              letterSpacing: 1,
-            },
-            tabBarStyle: {
-              backgroundColor: colors.background,
-              borderTopColor: colors.ink,
-              borderTopWidth: 4,
-              height: 68,
-              paddingTop: 6,
-            },
-            tabBarIcon: ({ color, size }) => {
-              if (route.name === "DexTab") {
-                return <SkySightLogo size={size} color={color} />;
-              }
-              const icon = TAB_ICONS[route.name];
-              return icon ? (
-                <PixelIcon name={icon} size={size} color={color} />
-              ) : (
-                <RetroSvgIcon name="map" size={size} color={color} />
-              );
-            },
+            ...optionsFor(route, navigation),
           })}
         >
           <Tab.Screen

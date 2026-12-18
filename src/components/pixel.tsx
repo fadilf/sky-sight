@@ -67,7 +67,7 @@ export function IconButton({
 }
 
 /**
- * App bar used by the tab screens and pushed screens: Silkscreen title, optional
+ * App bar used by the tab screens and pushed screens: Sky Anvil title, optional
  * subtitle, right-side actions, optional back button, and optional extra rows
  * (e.g. a progress bar) underneath. Handles the top safe-area inset.
  */
@@ -286,7 +286,7 @@ export function DitherFill({ cell = 4 }: { cell?: number }) {
   const { colors } = useAppTheme();
   const base = mix(colors.background, colors.panel, 0.4);
   return (
-    <Svg style={StyleSheet.absoluteFill} pointerEvents="none">
+    <Svg style={StyleSheet.absoluteFill} width="100%" height="100%" pointerEvents="none">
       <Defs>
         <Pattern
           id="dither"

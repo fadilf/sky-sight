@@ -77,12 +77,31 @@ export function withAlpha(hex: string, alpha: number): string {
   return `rgba(${r},${g},${b},${alpha})`;
 }
 
+/**
+ * Typefaces. Sky Log (body, regular and bold) and Sky Anvil (headings, capitals only) are
+ * bitmap faces drawn for the app; their sources and build script live in scripts/fonts.
+ */
+export const FONT_FAMILIES = {
+  body: "SkyLog_400Regular",
+  bodyBold: "SkyLog_700Bold",
+  bodyItalic: "SkyLog_400Italic",
+  bodyBoldItalic: "SkyLog_700BoldItalic",
+  heading: "SkyAnvil_400Regular",
+} as const;
+
+/**
+ * fontSize in styles is written in type units: the app's original scale, where 10 units is
+ * one 16 px em of the Sky faces. `Text` multiplies by this when it renders, so 10, 15 and 20
+ * land on crisp 16, 24 and 32 px sizes. A written lineHeight is kept close to its value.
+ */
+export const TYPE_SCALE = 1.6;
+
 export const pixelFont: TextStyle = {
-  fontFamily: "PixelifySans_400Regular",
+  fontFamily: FONT_FAMILIES.body,
 };
 
 export const headingFont: TextStyle = {
-  fontFamily: "Silkscreen_700Bold",
+  fontFamily: FONT_FAMILIES.heading,
 };
 
 export const pixelButton: ViewStyle = {

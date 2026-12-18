@@ -52,3 +52,5 @@ scripts/migrate.log
 
 # backups — the irreplaceable dex collection; keep these off-repo
 *.zip
+scripts/fonts/out/
+__pycache__/
